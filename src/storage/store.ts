@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ROLES } from "../game/types";
-import { specials } from "../game/setup";
+import { specials, isWolfRole } from "../game/setup";
 import type { GameState } from "../game/types";
 import { validateSetup } from "../game/setup";
 import { getNightSchedule } from "../game/rules";
@@ -93,6 +93,12 @@ const core = z.object({
       "werewolf",
       "witch",
       "raven",
+      "wildChild",
+      "sisters",
+      "fox",
+      "urwolf",
+      "bigBadWolf",
+      "whiteWolf",
     ])
     .nullable(),
   nightDraft: z.object({
@@ -102,6 +108,10 @@ const core = z.object({
     heal: z.boolean(),
     poisonTarget: nullableId,
     ravenTarget: nullableId.default(null),
+    infect: z.boolean().default(false),
+    bigWolfTarget: nullableId.default(null),
+    whiteTarget: nullableId.default(null),
+    foxTarget: nullableId.default(null),
   }),
   potions: z.object({ heal: z.boolean(), poison: z.boolean() }),
   guardPreviousTarget: nullableId,
@@ -138,6 +148,11 @@ const core = z.object({
   idiotRevealed: nullableId.default(null),
   ravenMark: nullableId.default(null),
   bearGrowl: z.boolean().nullable().default(null),
+  converted: z.array(id).default([]),
+  newlyConverted: z.array(id).default([]),
+  infectUsed: z.boolean().default(false),
+  foxPower: z.boolean().default(true),
+  wildModel: nullableId.default(null),
   news: z
     .object({
       round: z.number().int().nonnegative(),
@@ -162,6 +177,7 @@ const core = z.object({
         "wolves",
         "lovers",
         "jester",
+        "white",
         "draw",
         "aborted",
       ]),
@@ -184,14 +200,19 @@ export function parseGame(raw: string): GameState {
     )
       throw Error("Ungültige Spielerliste.");
     if (
-      state.players.filter((p) => p.role === "werewolf").length !==
+      state.players.filter((p) => isWolfRole(p.role)).length !==
       state.config.wolfCount
     )
       throw Error("Ungültige Wolfzahl.");
     const special = state.players
       .filter((p) => !["werewolf", "villager"].includes(p.role))
       .map((p) => p.role);
-    if (new Set(special).size !== special.length)
+    // Nur die Schwestern kommen zweimal vor.
+    if (
+      special.some(
+        (r) => special.filter((x) => x === r).length > (r === "sister" ? 2 : 1),
+      )
+    )
       throw Error("Doppelte Spezialrolle.");
     if (
       (state.phase === "resolution" && !state.resolution) ||
@@ -224,6 +245,12 @@ export function parseGame(raw: string): GameState {
       state.nightDraft.ravenTarget,
       state.idiotRevealed,
       state.ravenMark,
+      state.wildModel,
+      state.nightDraft.bigWolfTarget,
+      state.nightDraft.whiteTarget,
+      state.nightDraft.foxTarget,
+      ...state.converted,
+      ...state.newlyConverted,
       state.resolution?.spared ?? null,
       ...(state.news?.deaths ?? []),
       state.news?.spared ?? null,
@@ -241,8 +268,7 @@ export function parseGame(raw: string): GameState {
       throw Error("Ungültiges Liebespaar.");
     if (state.reserveCards.length !== 0 && state.reserveCards.length !== 2)
       throw Error("Ungültige Reservengröße.");
-    if (state.reserveCards.includes("werewolf"))
-      throw Error("Wolf in Reserve.");
+    if (state.reserveCards.some(isWolfRole)) throw Error("Wolf in Reserve.");
     if (state.phase === "deal" && state.dealIndex >= state.players.length)
       throw Error("Ungültige Kartenübergabe.");
     if (

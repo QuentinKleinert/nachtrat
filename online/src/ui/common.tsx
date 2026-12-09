@@ -20,6 +20,13 @@ import {
   Laugh,
   PawPrint,
   Bird,
+  Biohazard,
+  Skull,
+  Snowflake,
+  Sprout,
+  UsersRound,
+  ScanSearch,
+  Scale,
 } from "lucide-react";
 import type { Role } from "../game/types";
 export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
@@ -37,6 +44,13 @@ export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
     idiot: Laugh,
     bearTamer: PawPrint,
     raven: Bird,
+    urwolf: Biohazard,
+    bigBadWolf: Skull,
+    whiteWolf: Snowflake,
+    wildChild: Sprout,
+    sister: UsersRound,
+    fox: ScanSearch,
+    scapegoat: Scale,
   }[role];
   return <C size={size} strokeWidth={1.5} />;
 }

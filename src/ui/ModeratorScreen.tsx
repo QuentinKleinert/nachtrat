@@ -30,6 +30,7 @@ import {
   alive,
   getLegalTargets,
   getNightSchedule,
+  isWolf,
   teamOf,
   voters,
 } from "../game/rules";
@@ -126,9 +127,7 @@ export function ModeratorScreen({
                 className={`roster-person ${p.alive ? "" : "dead"}`}
                 key={p.id}
               >
-                <span
-                  className={`avatar ${p.role === "werewolf" ? "wolf" : ""}`}
-                >
+                <span className={`avatar ${isWolf(s, p) ? "wolf" : ""}`}>
                   <RoleIcon role={p.role} size={19} />
                 </span>
                 <div>
@@ -141,6 +140,8 @@ export function ModeratorScreen({
                     {roleInfo[p.role].name}
                     {!p.alive ? " · ausgeschieden" : ""}
                     {p.id === s.idiotRevealed ? " · enttarnt" : ""}
+                    {s.converted.includes(p.id) ? " · jetzt Wolf" : ""}
+                    {p.id === s.wildModel ? " · Vorbild" : ""}
                     {p.alive && p.role === "elder" && s.elderHit
                       ? " · Leben verbraucht"
                       : ""}
@@ -276,6 +277,24 @@ export function ModeratorScreen({
                       <strong>{name(s.nightDraft.ravenTarget)}</strong>
                     </div>
                   )}
+                  {s.nightDraft.infect && (
+                    <div>
+                      <span>Urwolf infiziert</span>
+                      <strong>{name(s.nightDraft.wolfTarget)}</strong>
+                    </div>
+                  )}
+                  {getNightSchedule(s).some((x) => x.step === "bigBadWolf") && (
+                    <div>
+                      <span>Großer böser Wolf</span>
+                      <strong>{name(s.nightDraft.bigWolfTarget)}</strong>
+                    </div>
+                  )}
+                  {getNightSchedule(s).some((x) => x.step === "whiteWolf") && (
+                    <div>
+                      <span>Weißer Werwolf</span>
+                      <strong>{name(s.nightDraft.whiteTarget)}</strong>
+                    </div>
+                  )}
                 </div>
                 {s.players.find((p) => p.id === s.nightDraft.wolfTarget)
                   ?.role === "elder" &&
@@ -340,6 +359,31 @@ export function ModeratorScreen({
                           : "Niemand ist ausgeschieden."}
                     </p>
                     {s.resolution!.source === "night" && <MorningNews s={s} />}
+                    {s.newlyConverted.length > 0 && (
+                      <div className="notice">
+                        <Info size={17} />
+                        <div>
+                          <strong>Nur für dich als Moderator</strong>
+                          <p>
+                            {s.newlyConverted.map(name).join(", ")} gehört ab
+                            jetzt heimlich zum Rudel und erwacht ab der nächsten
+                            Nacht mit den Wölfen. Nicht laut ansagen.
+                          </p>
+                          <button
+                            className="secondary"
+                            onClick={() =>
+                              showPrivate({
+                                title: `Nur für ${s.newlyConverted.map(name).join(" & ")}`,
+                                text: "Du bist jetzt ein Werwolf. Du behältst deine bisherige Fähigkeit, gewinnst aber ab sofort mit dem Rudel und erwachst ab der nächsten Nacht mit den Wölfen.",
+                              })
+                            }
+                          >
+                            <Eye size={16} />
+                            Privat zeigen
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <p className="small muted">
                       Keine Todesursachen, verbrauchten Tränke oder Beziehungen
                       ansagen.
@@ -826,6 +870,7 @@ function VotePanel({
   const leaders = Object.keys(totals).filter((id) => totals[id] === max);
   const bump = (id: string, d: number) =>
     setCounts({ ...counts, [id]: Math.max(0, (counts[id] ?? 0) + d) });
+  const goat = alive(s).find((p) => p.role === "scapegoat");
   const outcome = !max
     ? "Niemand hat Stimmen. Es scheidet niemand aus."
     : leaders.length === 1
@@ -833,13 +878,15 @@ function VotePanel({
         ? `${name(leaders[0])} wird Bürgermeister.`
         : `${name(leaders[0])} hat die meisten Stimmen.`
       : `Gleichstand: ${leaders.map(name).join(", ")}. ${
-          !mayor && s.mayorId && !double
-            ? `${name(s.mayorId)} entscheidet als Bürgermeister.`
-            : v.runoff
-              ? mayor
-                ? "Das Amt bleibt vakant."
-                : "Niemand scheidet aus."
-              : "Es folgt eine Stichwahl."
+          !mayor && goat
+            ? `Der Sündenbock ${goat.name} scheidet aus.`
+            : !mayor && s.mayorId && !double
+              ? `${name(s.mayorId)} entscheidet als Bürgermeister.`
+              : v.runoff
+                ? mayor
+                  ? "Das Amt bleibt vakant."
+                  : "Niemand scheidet aus."
+                : "Es folgt eine Stichwahl."
         }`;
   const submit = () =>
     mode === "each"
@@ -1063,6 +1110,7 @@ export function ResultScreen({
     wolves: "Die Nacht gehört den Wölfen.",
     lovers: "Zwei Herzen. Ein Sieg.",
     jester: "Der letzte Lacher gehört dir.",
+    white: "Der Weiße Werwolf steht allein.",
     draw: "Niemand gewinnt diese Nacht.",
     aborted: "Diese Geschichte endet hier.",
   };
@@ -1123,7 +1171,9 @@ export function ResultScreen({
                     {roleInfo[p.role].name} ·{" "}
                     {teamOf(s, p) === "lovers"
                       ? "Paar-Team"
-                      : roleInfo[p.role].team}
+                      : s.converted.includes(p.id)
+                        ? "zum Wolf geworden"
+                        : roleInfo[p.role].team}
                   </span>
                   {p.initialRole !== p.role && (
                     <small>Als Dieb gestartet</small>

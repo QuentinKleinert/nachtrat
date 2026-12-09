@@ -11,6 +11,8 @@ import {
   seerInformation,
   voters,
   witchInformation,
+  isWolf,
+  foxInformation,
 } from "../src/game/rules";
 import type { Action, NightStep, Phase } from "../src/game/types";
 import { ENGINE_VERSION, RULESET_VERSION, fail } from "./types";
@@ -93,6 +95,7 @@ const choiceSchema = z
     reserveIndex: z.number().int().min(0).max(1).nullable().optional(),
     heal: z.boolean().optional(),
     poisonTarget: z.string().uuid().nullable().optional(),
+    infect: z.boolean().optional(),
   })
   .strict();
 export const defaultSettings = (): Settings => {
@@ -248,6 +251,7 @@ function setWindow(
   r.play!.window = windowFor(r, now, phase, step);
 }
 function sync(r: Room, now: number) {
+  notifyConversions(r);
   const p = r.play!,
     g = p.game;
   if (g.phase === "resolution") {
@@ -307,7 +311,21 @@ export function taskFor(r: Room, m: Member): Task | null {
   if (w.phase !== "night") return null;
   if (w.step === "lovers")
     return g.lovers?.includes(a.id) ? { kind: "lovers", targets: [] } : null;
+  if (w.step === "sisters")
+    return a.role === "sister" ? { kind: "sisters", targets: [] } : null;
+  if (w.step === "werewolf")
+    // Das ganze Rudel erwacht, auch Infizierte und das verwandelte Wilde Kind.
+    return isWolf(g, a)
+      ? {
+          kind: "werewolf",
+          targets: alive(g)
+            .filter((x) => !isWolf(g, x) && x.id !== partner(g, a.id))
+            .map((x) => ({ id: x.id, name: x.name })),
+        }
+      : null;
   if (a.role !== w.step) return null;
+  // Verbrauchte oder verlorene Fähigkeiten: Der Aufruf bleibt, die Aufgabe nicht.
+  if (getNightSchedule(g).find((x) => x.step === w.step)?.phantom) return null;
   switch (w.step) {
     case "thief":
       return { kind: "thief", targets: [], reserve: g.reserveCards };
@@ -317,17 +335,22 @@ export function taskFor(r: Room, m: Member): Task | null {
         targets: targets("witch"),
         ...witchInformation(g),
       };
-    case "werewolf":
+    case "urwolf": {
+      const victim = g.players.find((x) => x.id === g.nightDraft.wolfTarget);
       return {
-        kind: "werewolf",
-        targets: alive(g)
-          .filter((x) => x.role !== "werewolf" && x.id !== partner(g, a.id))
-          .map((x) => ({ id: x.id, name: x.name })),
+        kind: "urwolf",
+        targets: victim ? [{ id: victim.id, name: victim.name }] : [],
+        wolfTarget: victim?.id ?? null,
       };
+    }
     case "seer":
     case "bodyguard":
     case "cupid":
     case "raven":
+    case "fox":
+    case "bigBadWolf":
+    case "whiteWolf":
+    case "wildChild":
       return { kind: w.step, targets: targets(w.step) };
     default:
       return null;
@@ -351,7 +374,7 @@ function required(r: Room) {
 const livingWolves = (r: Room) =>
   r.members.filter((m) =>
     r.play!.game.players.some(
-      (x) => x.id === m.playerId && x.alive && x.role === "werewolf",
+      (x) => x.id === m.playerId && x.alive && isWolf(r.play!.game, x),
     ),
   );
 /** Alle nötigen Bestätigungen liegen vor, und das Rudel ist sich einig. */
@@ -402,6 +425,12 @@ export function validateChoice(t: Task, c: Choice) {
     werewolf: ["target"],
     witch: ["heal", "poisonTarget"],
     raven: ["target"],
+    sisters: [],
+    urwolf: ["infect"],
+    fox: ["target"],
+    bigBadWolf: ["target"],
+    whiteWolf: ["target"],
+    wildChild: ["target"],
     vote: ["target"],
     hunter: ["target"],
     mayorDecision: ["target"],
@@ -430,6 +459,8 @@ export function validateChoice(t: Task, c: Choice) {
     fail("POTION", "Heilung ist jetzt nicht möglich.");
   if (c.poisonTarget && !t.poisonAvailable)
     fail("POTION", "Der Gifttrank ist verbraucht.");
+  if (c.infect && !t.wolfTarget)
+    fail("TARGET", "Ohne Opfer des Rudels gibt es nichts zu infizieren.");
 }
 function closeWindow(r: Room, now: number, defaults: boolean) {
   const p = r.play!,
@@ -482,6 +513,13 @@ function closeWindow(r: Room, now: number, defaults: boolean) {
       const first = ids.splice(randomInt(ids.length), 1)[0];
       c = { target: first, secondTarget: ids[randomInt(ids.length)] };
     }
+    if (step === "wildChild" && roleMember("wildChild") && !c) {
+      // Ohne Wahl bestimmt der Zufall ein Vorbild, wie bei Amor.
+      const ids = getLegalTargets(g, "wildChild").map((x) => x.id);
+      c = ids.length ? { target: ids[randomInt(ids.length)] } : {};
+    }
+    const foxFound =
+      step === "fox" && c?.target ? foxInformation(g, c.target) : null;
     {
       p.game.phase = "night";
       p.game.nightStep = step;
@@ -491,6 +529,17 @@ function closeWindow(r: Room, now: number, defaults: boolean) {
         (p.hints[m.id] ??= []).push({
           round: g.round,
           text: `${g.players.find((x) => x.id === c.target)!.name}: ${seerInformation(g, c.target)}`,
+        });
+      }
+      if (step === "fox" && c?.target && foxFound !== null) {
+        const m = roleMember("fox")!;
+        (p.hints[m.id] ??= []).push({
+          round: g.round,
+          text: `${g.players.find((x) => x.id === c.target)!.name} und Nachbarn: ${
+            foxFound
+              ? "Hier ist mindestens ein Werwolf."
+              : "Kein Werwolf. Deine Spürnase ist verloren."
+          }`,
         });
       }
     }
@@ -536,6 +585,26 @@ function closeWindow(r: Room, now: number, defaults: boolean) {
       "Diese Phase wird ausdrücklich durch die Spielleitung gestartet.",
     );
   sync(r, now);
+}
+const CONVERTED = {
+  wildChild:
+    "Dein Vorbild ist gestorben. Du bist jetzt ein Werwolf und erwachst ab der nächsten Nacht mit dem Rudel.",
+  infected:
+    "Der Urwolf hat dich infiziert. Du bist jetzt ein Werwolf, behältst deine Fähigkeit und erwachst ab der nächsten Nacht mit dem Rudel.",
+};
+/** Wer zum Rudel gewechselt ist, erfährt es privat und genau einmal. */
+function notifyConversions(r: Room) {
+  const p = r.play!;
+  for (const id of p.game.converted ?? []) {
+    const m = r.members.find((x) => x.playerId === id);
+    const player = p.game.players.find((x) => x.id === id);
+    if (!m || !player) continue;
+    const text =
+      player.role === "wildChild" ? CONVERTED.wildChild : CONVERTED.infected;
+    const hints = (p.hints[m.id] ??= []);
+    if (!hints.some((h) => h.text === text))
+      hints.push({ round: p.game.round, text });
+  }
 }
 function confirmNight(r: Room) {
   const p = r.play!,
@@ -950,5 +1019,16 @@ export function playerSecret(r: Room, m: Member) {
       : null,
     hints: p.hints[m.id] ?? [],
     potions: a.role === "witch" && a.alive ? { ...g.potions } : null,
+    // Gehört jetzt zum Rudel, obwohl die Karte etwas anderes zeigt.
+    converted: (g.converted ?? []).includes(a.id),
+    sister:
+      a.role === "sister"
+        ? (g.players.find((x) => x.role === "sister" && x.id !== a.id)?.name ??
+          null)
+        : null,
+    model:
+      a.role === "wildChild" && g.wildModel
+        ? (g.players.find((x) => x.id === g.wildModel)?.name ?? null)
+        : null,
   };
 }

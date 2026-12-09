@@ -6,8 +6,8 @@ import type {
   Role,
 } from "../src/game/types";
 
-export const ENGINE_VERSION = "nachtrat-2026-12-09-online-2";
-export const RULESET_VERSION = "nachtrat-2026-12-09";
+export const ENGINE_VERSION = "nachtrat-2026-12-09-online-3";
+export const RULESET_VERSION = "nachtrat-2026-12-09b";
 export type Settings = Omit<Config, "names" | "moderator" | "moderatorPin"> & {
   mode: "auto" | "moderated";
   /** "relaxed": ohne Zeitlimit, es geht weiter, sobald alle fertig sind. */
@@ -32,6 +32,7 @@ export interface Choice {
   reserveIndex?: number | null;
   heal?: boolean;
   poisonTarget?: string | null;
+  infect?: boolean;
 }
 export interface Submission {
   version: number;

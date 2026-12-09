@@ -1,4 +1,9 @@
 import type { Config, Random, Role, SpecialRole } from "./types";
+import { WOLF_ROLES } from "./types";
+export const isWolfRole = (r: Role) =>
+  (WOLF_ROLES as readonly Role[]).includes(r);
+/** Wie viele Karten eine Spezialrolle belegt, die keine Wolfskarte ist. */
+export const cardsFor = (r: Role) => (r === "sister" ? 2 : 1);
 export const specials: SpecialRole[] = [
   "seer",
   "witch",
@@ -11,6 +16,13 @@ export const specials: SpecialRole[] = [
   "idiot",
   "bearTamer",
   "raven",
+  "urwolf",
+  "bigBadWolf",
+  "whiteWolf",
+  "wildChild",
+  "sister",
+  "fox",
+  "scapegoat",
 ];
 export function defaultConfig(n = 8): Config {
   return {
@@ -62,9 +74,20 @@ export function validateSetup(c: Config) {
   const variants = c.omitOneSpecial
     ? c.specialRoles.map((om) => c.specialRoles.filter((r) => r !== om))
     : [c.specialRoles];
-  if (variants.some((v) => c.wolfCount + v.length > n))
+  if (
+    variants.some(
+      (v) =>
+        c.wolfCount +
+          v.filter((r) => !isWolfRole(r)).reduce((a, r) => a + cardsFor(r), 0) >
+        n,
+    )
+  )
     errors.push(
       "Zu viele Rollenkarten: Reduziere Wölfe oder Spezialrollen. Jede mögliche Auslassung muss passen.",
+    );
+  if (variants.some((v) => v.filter(isWolfRole).length > c.wolfCount))
+    errors.push(
+      "Urwolf, Großer böser Wolf und Weißer Werwolf zählen als Wölfe. Erhöhe die Wolfszahl oder wähle weniger Sonderwölfe.",
     );
   if (
     !Number.isInteger(c.discussionSeconds) ||
@@ -130,10 +153,20 @@ export function createDeal(c: Config, rng: Random = cryptoRandom) {
     : null;
   const remaining = c.specialRoles.filter((r) => r !== omittedRole);
   const n = c.names.length;
+  // Sonderwölfe ersetzen normale Wolfskarten, die Wolfszahl bleibt exakt.
+  const special = remaining.filter(isWolfRole);
+  const wolves: Role[] = [
+    ...special,
+    ...Array<Role>(c.wolfCount - special.length).fill("werewolf"),
+  ];
+  const others: Role[] = remaining
+    .filter((r) => !isWolfRole(r))
+    .flatMap((r) => Array<Role>(cardsFor(r)).fill(r));
+  const villagers = n - wolves.length - others.length;
   let cards: Role[] = [
-    ...Array<Role>(c.wolfCount).fill("werewolf"),
-    ...remaining,
-    ...Array<Role>(n - c.wolfCount - remaining.length).fill("villager"),
+    ...wolves,
+    ...others,
+    ...Array<Role>(villagers).fill("villager"),
   ];
   let reserveCards: Role[] = [];
   if (remaining.includes("thief")) {
@@ -142,11 +175,13 @@ export function createDeal(c: Config, rng: Random = cryptoRandom) {
       rng,
     );
     const assigned: Role[] = Array<Role>(n).fill("villager");
-    positions.slice(0, c.wolfCount).forEach((i) => (assigned[i] = "werewolf"));
+    const pack = shuffle(wolves, rng);
+    positions.slice(0, c.wolfCount).forEach((i, k) => (assigned[i] = pack[k]));
     assigned[positions[c.wolfCount]] = "thief";
     const rest = shuffle(
       [
-        ...cards.filter((r) => r !== "werewolf" && r !== "thief"),
+        ...others.filter((r) => r !== "thief"),
+        ...Array<Role>(villagers).fill("villager"),
         "villager",
         "villager",
       ] as Role[],

@@ -104,7 +104,8 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await expect(
         wolf.getByText("Einigt euch auf ein Ziel", { exact: false }),
       ).toBeVisible({ timeout: 75000 });
-      if (!moderated) await expect(host.getByText("IN RUHE", { exact: true })).toBeVisible();
+      if (!moderated)
+        await expect(host.getByText("IN RUHE", { exact: true })).toBeVisible();
       if (!moderated)
         await Promise.all(
           actors

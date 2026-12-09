@@ -22,6 +22,7 @@ import {
   resolveCounts,
   bearGrowl,
   voters,
+  foxInformation,
 } from "./rules";
 export const emptyNight = (): NightDraft => ({
   wolfTarget: null,
@@ -30,6 +31,10 @@ export const emptyNight = (): NightDraft => ({
   heal: false,
   poisonTarget: null,
   ravenTarget: null,
+  infect: false,
+  bigWolfTarget: null,
+  whiteTarget: null,
+  foxTarget: null,
 });
 export function createGame(
   config: Config,
@@ -75,6 +80,11 @@ export function createGame(
     idiotRevealed: null,
     ravenMark: null,
     bearGrowl: null,
+    converted: [],
+    newlyConverted: [],
+    infectUsed: false,
+    foxPower: true,
+    wildModel: null,
     news: null,
     eventLog: [{ text: "Die Karten wurden verdeckt gemischt.", round: 0 }],
     processedActionIds: [],
@@ -161,7 +171,15 @@ function afterVote(
     name: s.players.find((p) => p.id === id)!.name,
     count,
   }));
-  if (r.leaders.length <= 1) endVote(s, r.leaders[0] ?? null);
+  const goat = s.players.find((p) => p.alive && p.role === "scapegoat");
+  if (r.leaders.length > 1 && s.vote!.kind === "day" && goat) {
+    // Bei Gleichstand stirbt der Sündenbock statt einer Stichwahl.
+    s.eventLog.push({
+      text: `Gleichstand: Der Sündenbock ${goat.name} scheidet aus.`,
+      round: s.round,
+    });
+    endVote(s, goat.id);
+  } else if (r.leaders.length <= 1) endVote(s, r.leaders[0] ?? null);
   else if (
     s.vote!.kind === "day" &&
     s.mayorId &&
@@ -260,6 +278,7 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       s.nightDraft = emptyNight();
       s.bearGrowl = null;
       s.ravenMark = null;
+      s.newlyConverted = [];
       s.nightStep = nextNightStep(s);
       s.phase = s.nightStep ? "night" : "nightReview";
       s.lastVote = [];
@@ -312,6 +331,31 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             legal(s, "raven", c.target);
             s.nightDraft.ravenTarget = c.target ?? null;
             break;
+          case "wildChild":
+            legal(s, "wildChild", c.target);
+            s.wildModel = c.target ?? null;
+            break;
+          case "sisters":
+            break;
+          case "fox":
+            legal(s, "fox", c.target);
+            s.nightDraft.foxTarget = c.target ?? null;
+            // Findet der Fuchs keinen Wolf, verliert er seine Spürnase.
+            if (c.target && !foxInformation(s, c.target)) s.foxPower = false;
+            break;
+          case "urwolf":
+            if (c.infect && (!s.nightDraft.wolfTarget || s.infectUsed))
+              throw Error("Ohne Rudelopfer kann der Urwolf nicht infizieren.");
+            s.nightDraft.infect = !!c.infect;
+            break;
+          case "bigBadWolf":
+            legal(s, "bigBadWolf", c.target);
+            s.nightDraft.bigWolfTarget = c.target ?? null;
+            break;
+          case "whiteWolf":
+            legal(s, "whiteWolf", c.target);
+            s.nightDraft.whiteTarget = c.target ?? null;
+            break;
           case "witch":
             legal(s, "witch", c.poisonTarget);
             if (c.heal && (!s.potions.heal || !s.nightDraft.wolfTarget))
@@ -335,6 +379,11 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       s.potions = r.potions;
       s.guardPreviousTarget = r.guardPreviousTarget;
       s.elderHit = r.elderHit;
+      s.infectUsed = r.infectUsed;
+      if (r.converted) {
+        s.converted = [...s.converted, r.converted];
+        s.newlyConverted = [...s.newlyConverted, r.converted];
+      }
       startResolution(s, "night", r.deaths, "dayDiscussion");
       s.ravenMark =
         r.ravenMark && alive(s).some((p) => p.id === r.ravenMark)

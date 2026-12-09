@@ -8,6 +8,7 @@ import {
   taskFor,
 } from "./model";
 import { calls } from "../src/content/roles";
+import { isWolf } from "../src/game/rules";
 
 export function publicView(r: Room) {
   const p = r.play,
@@ -122,14 +123,11 @@ export function snapshot(r: Room, m: Member) {
     ownAction: w?.actions[m.id] ?? null,
     phaseReady: w?.ready.includes(m.id) ?? false,
     wolves:
-      a?.alive &&
-      a.role === "werewolf" &&
-      w?.phase === "night" &&
-      w.step === "werewolf"
+      a?.alive && isWolf(g!, a) && w?.phase === "night" && w.step === "werewolf"
         ? r.members
             .filter((x) =>
               g!.players.some(
-                (y) => y.id === x.playerId && y.alive && y.role === "werewolf",
+                (y) => y.id === x.playerId && y.alive && isWolf(g!, y),
               ),
             )
             .map((x) => ({
@@ -151,6 +149,8 @@ export function snapshot(r: Room, m: Member) {
             nightDraft: g!.nightDraft,
             potions: g!.potions,
             lovers: g!.lovers,
+            converted: g!.converted ?? [],
+            wildModel: g!.wildModel ?? null,
             actions: r.members
               .filter((x) => x.playerId)
               .map((x) => ({

@@ -12,10 +12,24 @@ export const ROLES = [
   "idiot",
   "bearTamer",
   "raven",
+  "urwolf",
+  "bigBadWolf",
+  "whiteWolf",
+  "wildChild",
+  "sister",
+  "fox",
+  "scapegoat",
+] as const;
+/** Rollen, die als Wolf ausgeteilt werden und in der Wolfszahl enthalten sind. */
+export const WOLF_ROLES = [
+  "werewolf",
+  "urwolf",
+  "bigBadWolf",
+  "whiteWolf",
 ] as const;
 export type Role = (typeof ROLES)[number];
 export type SpecialRole = Exclude<Role, "werewolf" | "villager">;
-export type Team = "village" | "wolves" | "jester" | "lovers";
+export type Team = "village" | "wolves" | "jester" | "lovers" | "white";
 export type Cause =
   | "wolf_attack"
   | "witch_poison"
@@ -39,9 +53,15 @@ export type NightStep =
   | "thief"
   | "cupid"
   | "lovers"
+  | "wildChild"
+  | "sisters"
   | "seer"
+  | "fox"
   | "bodyguard"
   | "werewolf"
+  | "urwolf"
+  | "bigBadWolf"
+  | "whiteWolf"
   | "witch"
   | "raven";
 export interface Config {
@@ -79,6 +99,11 @@ export interface NightDraft {
   heal: boolean;
   poisonTarget: string | null;
   ravenTarget: string | null;
+  /** Der Urwolf infiziert das Rudelopfer, statt es zu töten. */
+  infect: boolean;
+  bigWolfTarget: string | null;
+  whiteTarget: string | null;
+  foxTarget: string | null;
 }
 export interface VoteState {
   kind: "mayor" | "day";
@@ -100,7 +125,8 @@ export interface Resolution {
   returnPhase: "dayDiscussion" | "nightIntro";
 }
 export interface Result {
-  kind: "village" | "wolves" | "lovers" | "jester" | "draw" | "aborted";
+  kind:
+    "village" | "wolves" | "lovers" | "jester" | "white" | "draw" | "aborted";
   winners: string[];
   reason: string;
 }
@@ -136,6 +162,15 @@ export interface GameCore {
   ravenMark: string | null;
   /** Morgendliche Meldung des Bärenführers. null: kein lebender Bärenführer. */
   bearGrowl: boolean | null;
+  /** Vom Urwolf infiziert oder als Wildes Kind verwandelt: gehören zum Rudel. */
+  converted: string[];
+  /** Seit dem letzten Nachtbeginn neu verwandelt, müssen privat davon erfahren. */
+  newlyConverted: string[];
+  infectUsed: boolean;
+  /** Der Fuchs verliert seine Spürnase, wenn er einmal keinen Wolf findet. */
+  foxPower: boolean;
+  /** Vorbild des Wilden Kindes. */
+  wildModel: string | null;
   /** Ergebnis der zuletzt abgeschlossenen Todesauflösung, öffentlich. */
   news: {
     round: number;
@@ -162,6 +197,7 @@ export type Action =
       reserveIndex?: number | null;
       heal?: boolean;
       poisonTarget?: string | null;
+      infect?: boolean;
     }
   | { type: "CONFIRM_NIGHT" }
   | { type: "ANNOUNCE" }

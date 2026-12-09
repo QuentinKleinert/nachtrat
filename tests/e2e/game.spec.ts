@@ -611,3 +611,71 @@ test("Einrichtung mit neuen Hausregeln und neuen Rollen", async ({ page }) => {
   expect(st.config.discussionSeconds).toBe(0);
   expect(st.config.specialRoles).toContain("raven");
 });
+test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat gemeldet", async ({
+  page,
+}) => {
+  const s = fixture([
+    "werewolf",
+    "urwolf",
+    "sister",
+    "sister",
+    "fox",
+    "seer",
+    "villager",
+    "villager",
+  ]);
+  s.config.wolfCount = 2;
+  s.config.mayorEnabled = false;
+  await importFixture(page, s);
+  await page.getByRole("button", { name: "Nacht 1 beginnen" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Die Schwestern erwachen." }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Schwestern privat informieren" })
+    .click();
+  await expect(page.getByText("Clara und David sind Schwestern")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await unlock(page).catch(() => {});
+  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await confirm(page);
+  // Seherin
+  await page.getByLabel("Ziel wählen", { exact: true }).selectOption("none");
+  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await confirm(page);
+  // Fuchs
+  await expect(
+    page.getByRole("heading", { name: "Der Fuchs erwacht." }),
+  ).toBeVisible();
+  await page.getByLabel("Ziel wählen", { exact: true }).selectOption("6");
+  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await confirm(page);
+  await expect(page.getByText("Nein: Hier ist kein Werwolf.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await unlock(page).catch(() => {});
+  // Rudel
+  await expect(page.getByText("Private Aktion · Anna und Ben")).toBeVisible();
+  await page.getByLabel("Ziel wählen", { exact: true }).selectOption("5");
+  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await confirm(page);
+  // Urwolf
+  await expect(
+    page.getByRole("heading", { name: "Der Urwolf erwacht." }),
+  ).toBeVisible();
+  await page.getByLabel(/Infizieren statt töten/).check();
+  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await confirm(page);
+  await page.getByRole("button", { name: "Morgen auswerten" }).click();
+  await confirm(page);
+  await expect(page.getByText("Niemand ist ausgeschieden.")).toBeVisible();
+  await expect(
+    page.getByText("gehört ab jetzt heimlich zum Rudel", { exact: false }),
+  ).toBeVisible();
+  const st = await stored(page);
+  expect(st.converted).toEqual(["5"]);
+  expect(st.foxPower).toBe(false);
+  await page.getByRole("button", { name: "Öffentlich zeigen" }).click();
+  expect(await page.locator("body").innerText()).not.toMatch(
+    /Rudel|infiz|Urwolf/i,
+  );
+});

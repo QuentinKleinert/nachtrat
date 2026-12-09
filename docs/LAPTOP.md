@@ -51,25 +51,33 @@ Testpartien werden nur in den isolierten Testbrowsern per normalem JSON-Import g
 
 ## Regelwerk und Siegpriorität
 
-Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter, Jester, Dorfältester, Dorfdepp, Bärenführer und Rabe. Bürgermeister ist ein getrenntes Zusatzamt; kein kleines Mädchen.
+Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter, Jester, Dorfältester, Dorfdepp, Bärenführer, Rabe, Urwolf, Großer böser Wolf, Weißer Werwolf, Wildes Kind, zwei Schwestern, Fuchs und Sündenbock. Bürgermeister ist ein getrenntes Zusatzamt; kein kleines Mädchen.
 
 - **Dorfältester:** Der erste Wolfsangriff, der ihn wirklich trifft (nicht geschützt, nicht geheilt), tötet ihn nicht. Niemand erfährt davon. Gift, Jägerschuss und Abstimmung wirken sofort.
 - **Dorfdepp:** Wird er am Tag abgewählt, wird er enttarnt und lebt weiter, darf aber nicht mehr abstimmen und verliert ein Bürgermeisteramt (er bestimmt dann einen Nachfolger). Beim zweiten Mal scheidet er aus.
 - **Bärenführer:** Am Morgen brummt der Bär öffentlich, wenn einer der beiden nächsten lebenden Sitznachbarn ein Werwolf ist.
 - **Rabe:** Wacht als Letztes auf und markiert eine andere Person. Die Markierung wird am Morgen genannt und bringt in der ersten Runde der nächsten Abstimmung zwei Zusatzstimmen.
+- **Urwolf:** Erwacht nach dem Rudel und darf einmal pro Partie das Opfer infizieren statt töten. Das Opfer überlebt, behält seine Karte und Fähigkeit und gehört ab dann zum Rudel. Schützt der Leibwächter das Opfer, scheitert die Infektion. Die Hexe sieht bei einer Infektion kein Opfer. Der Moderator sieht am Morgen einen privaten Hinweis zum Zeigen.
+- **Großer böser Wolf:** Reißt nach dem Rudel ein zweites Opfer, solange noch kein Mitglied des Rudels gestorben ist. Der Leibwächter schützt auch davor, die Hexe heilt nur das Opfer des Rudels.
+- **Weißer Werwolf:** Jagt mit dem Rudel, spielt aber allein. In jeder geraden Nacht darf er zusätzlich einen anderen Wolf töten. Er gewinnt nur als letzter Überlebender; solange er lebt, gewinnen weder Rudel noch Dorf.
+- **Wildes Kind:** Wählt in der ersten Nacht ein Vorbild. Stirbt es, wird das Kind heimlich zum Wolf.
+- **Schwestern:** Zwei Karten. In der ersten Nacht erkennen sie einander.
+- **Fuchs:** Erfährt, ob eine Person oder einer ihrer beiden nächsten lebenden Sitznachbarn zum Rudel gehört. Bei „Nein“ verliert er seine Fähigkeit.
+- **Sündenbock:** Endet eine Tagesabstimmung unentschieden, scheidet er aus. Es gibt dann keine Stichwahl und keinen Stichentscheid.
 - **Bürgermeister:** Je nach Hausregel eine Stimme mit Stichentscheid oder eine doppelte Stimme (offiziell) und dann Stichwahl bei Gleichstand.
 
 Eine Todesauflösung ist ein gespeicherter Zustand: primäre Opfer gleichzeitig markieren, Liebestode schließen, Jägerschüsse in Sitzreihenfolge mit weiteren Folgen abarbeiten. **Erst danach** wird in dieser Reihenfolge geprüft:
 
 1. Jester mit aktivem Soloziel direkt durch `day_vote` ausgeschieden → Jester gewinnt allein, auch wenn danach niemand lebt.
 2. Niemand lebt → Unentschieden.
-3. Das eigenständige Paar-Team lebt vollständig als einzige zwei Personen → Paar gewinnt.
-4. Kein lebender Wolf, kein lebendes eigenständiges Paar-Team und mindestens ein lebendes Dorfteammitglied → Dorf gewinnt.
-5. Alle Lebenden gehören dem normalen Wolfteam an → Wölfe gewinnen.
-6. Ausschließlich ein neutraler Jester lebt → Unentschieden.
-7. Leben nur noch die beiden Partner eines verbundenen, gemischten Liebespaars (Modus „Nur verbunden“) → Unentschieden, weil keiner den anderen ausschalten darf.
-8. Nur mit der Hausregel „Sobald das Dorf sie nicht mehr aufhalten kann“: Die Wölfe haben mindestens so viele Stimmen wie der Rest, kein gemischtes Liebespaar lebt, und weder eine Hexe mit Gifttrank, ein Jäger mit offenem Schuss, ein Rabe noch ein Bürgermeister-Stichentscheid des Dorfes kann das drehen → Wölfe gewinnen vorzeitig.
-9. Sonst weiter spielen. Mit der offiziellen Regel ist **Wölfe ≥ andere Personen kein Siegkriterium.**
+3. Nur noch der Weiße Werwolf lebt → er gewinnt allein.
+4. Das eigenständige Paar-Team lebt vollständig als einzige zwei Personen → Paar gewinnt.
+5. Kein lebendes Mitglied des Rudels (auch kein Weißer Werwolf, Infizierter oder verwandeltes Wildes Kind), kein lebendes eigenständiges Paar-Team und mindestens ein lebendes Dorfteammitglied → Dorf gewinnt.
+6. Alle Lebenden gehören dem normalen Wolfteam an → Wölfe gewinnen.
+7. Ausschließlich ein neutraler Jester lebt → Unentschieden.
+8. Leben nur noch die beiden Partner eines verbundenen, gemischten Liebespaars (Modus „Nur verbunden“) → Unentschieden, weil keiner den anderen ausschalten darf.
+9. Nur mit der Hausregel „Sobald das Dorf sie nicht mehr aufhalten kann“: Die Wölfe haben mindestens so viele Stimmen wie der Rest, kein gemischtes Liebespaar und kein Weißer Werwolf lebt, und weder eine Hexe mit Gifttrank, ein Jäger mit offenem Schuss, ein Rabe noch ein Bürgermeister-Stichentscheid des Dorfes kann das drehen → Wölfe gewinnen vorzeitig.
+10. Sonst weiter spielen. Mit der offiziellen Regel ist **Wölfe ≥ andere Personen kein Siegkriterium.**
 
 Verstorbene Dorf-/Wolfteammitglieder gewinnen mit. Ein Wolf im eigenständigen Paar-Team bleibt für Nacht und Seherin Wolf, ist aber nicht mehr im normalen Wolf-Siegteam. Jester im eigenständigen Paar-Team hat kein Soloziel; im Modus „Nur verbunden“ bleibt sein Abstimmungssieg erhalten.
 

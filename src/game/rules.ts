@@ -8,20 +8,37 @@ import type {
   Result,
   Resolution,
 } from "./types";
+import { WOLF_ROLES } from "./types";
 import { roleInfo, calls } from "../content/roles";
 export const alive = (s: GameCore) => s.players.filter((p) => p.alive);
-export const baseTeam = (p: Player): Team =>
-  p.role === "werewolf" ? "wolves" : p.role === "jester" ? "jester" : "village";
+/** Gehört zum Rudel: Wolfskarte, vom Urwolf infiziert oder verwandeltes Wildes Kind. */
+export const isWolf = (s: GameCore, p: Player) =>
+  (WOLF_ROLES as readonly string[]).includes(p.role) ||
+  (s.converted ?? []).includes(p.id);
+export const baseTeam = (s: GameCore, p: Player): Team =>
+  p.role === "whiteWolf"
+    ? "white"
+    : isWolf(s, p)
+      ? "wolves"
+      : p.role === "jester"
+        ? "jester"
+        : "village";
 export function pairTeam(s: GameCore): boolean {
   return (
     !!s.lovers &&
     s.config.cupidMode === "mixed" &&
-    baseTeam(s.players.find((p) => p.id === s.lovers![0])!) !==
-      baseTeam(s.players.find((p) => p.id === s.lovers![1])!)
+    baseTeam(
+      s,
+      s.players.find((p) => p.id === s.lovers![0])!,
+    ) !==
+      baseTeam(
+        s,
+        s.players.find((p) => p.id === s.lovers![1])!,
+      )
   );
 }
 export function teamOf(s: GameCore, p: Player): Team {
-  return pairTeam(s) && s.lovers?.includes(p.id) ? "lovers" : baseTeam(p);
+  return pairTeam(s) && s.lovers?.includes(p.id) ? "lovers" : baseTeam(s, p);
 }
 export function partner(s: GameCore, id: string) {
   return s.lovers?.includes(id)
@@ -31,6 +48,8 @@ export function partner(s: GameCore, id: string) {
 export function actor(s: GameCore, role: string) {
   return s.players.find((p) => p.alive && p.role === role);
 }
+/** Lebende Mitglieder des Rudels, in Sitzreihenfolge. */
+export const pack = (s: GameCore) => alive(s).filter((p) => isWolf(s, p));
 /** Lebende Personen mit Stimmrecht. Ein enthüllter Dorfdepp stimmt nicht mehr ab. */
 export function voters(s: GameCore) {
   return alive(s).filter((p) => p.id !== s.idiotRevealed);
@@ -39,6 +58,10 @@ export type TargetAction =
   | "seer"
   | "bodyguard"
   | "werewolf"
+  | "bigBadWolf"
+  | "whiteWolf"
+  | "fox"
+  | "wildChild"
   | "witch"
   | "hunter"
   | "day"
@@ -56,14 +79,16 @@ export function getLegalTargets(
   const a = actorId ?? actor(s, action)?.id;
   return alive(s).filter((p) => {
     if (candidates && !candidates.includes(p.id)) return false;
-    if (action === "werewolf")
-      return (
-        p.role !== "werewolf" &&
-        !alive(s).some(
-          (w) => w.role === "werewolf" && partner(s, w.id) === p.id,
-        )
-      );
-    if (action === "seer" || action === "raven") return p.id !== a;
+    if (action === "werewolf" || action === "bigBadWolf")
+      return !isWolf(s, p) && !pack(s).some((w) => partner(s, w.id) === p.id);
+    if (action === "whiteWolf") return isWolf(s, p) && p.id !== a;
+    if (
+      action === "seer" ||
+      action === "raven" ||
+      action === "fox" ||
+      action === "wildChild"
+    )
+      return p.id !== a;
     if (action === "cupid") return s.config.cupidSelf !== false || p.id !== a;
     if (action === "successor" || action === "mayor")
       return p.id !== s.idiotRevealed;
@@ -79,26 +104,59 @@ const order: NightStep[] = [
   "thief",
   "cupid",
   "lovers",
+  "wildChild",
+  "sisters",
   "seer",
+  "fox",
   "bodyguard",
   "werewolf",
+  "urwolf",
+  "bigBadWolf",
+  "whiteWolf",
   "witch",
   "raven",
 ];
+const FIRST_NIGHT: NightStep[] = [
+  "thief",
+  "cupid",
+  "lovers",
+  "wildChild",
+  "sisters",
+];
+/** Ist ein Mitglied des Rudels bereits gestorben? Dann verliert der Große böse Wolf seine Kraft. */
+export const wolfHasDied = (s: GameCore) =>
+  s.players.some((p) => !p.alive && isWolf(s, p));
+function stepActor(s: GameCore, step: NightStep) {
+  if (step === "werewolf") return pack(s)[0];
+  if (step === "lovers" || step === "sisters") return undefined;
+  return actor(s, step);
+}
+function stepPhantom(s: GameCore, step: NightStep) {
+  if (step === "lovers") return !s.lovers;
+  if (step === "sisters") return !actor(s, "sister");
+  const a = stepActor(s, step);
+  if (!a) return true;
+  if (step === "urwolf") return s.infectUsed;
+  if (step === "bigBadWolf") return wolfHasDied(s);
+  if (step === "fox") return !s.foxPower;
+  return false;
+}
 export function getNightSchedule(s: GameCore) {
   return order
     .filter((step) => {
-      if (s.round !== 1 && ["thief", "cupid", "lovers"].includes(step))
-        return false;
+      if (s.round !== 1 && FIRST_NIGHT.includes(step)) return false;
+      if (step === "whiteWolf" && s.round % 2 !== 0) return false;
       if (step === "werewolf") return true;
       if (step === "lovers")
         return !!s.lovers || s.config.specialRoles.includes("cupid");
+      if (step === "sisters")
+        return !!actor(s, "sister") || s.config.specialRoles.includes("sister");
       return !!actor(s, step) || s.config.specialRoles.includes(step);
     })
     .map((step) => ({
       step,
-      actorId: step === "lovers" ? null : (actor(s, step)?.id ?? null),
-      phantom: step === "lovers" ? !s.lovers : !actor(s, step),
+      actorId: stepActor(s, step)?.id ?? null,
+      phantom: stepPhantom(s, step),
       call: calls[step],
     }));
 }
@@ -112,17 +170,34 @@ export function nextNightStep(s: GameCore, after?: NightStep) {
 export function seerInformation(s: GameCore, target: string) {
   const p = s.players.find((p) => p.id === target);
   if (!p) throw Error("Ungültiges Ziel.");
-  return s.config.seerMode === "binary"
-    ? p.role === "werewolf"
-      ? "Werwolf"
-      : "kein Werwolf"
+  if (s.config.seerMode === "binary")
+    return isWolf(s, p) ? "Werwolf" : "kein Werwolf";
+  return (s.converted ?? []).includes(p.id)
+    ? `${roleInfo[p.role].name}, inzwischen ein Werwolf`
     : roleInfo[p.role].name;
+}
+/** Die beiden nächsten lebenden Sitznachbarn einer Person. */
+export function neighbours(s: GameCore, id: string): Player[] {
+  const ring = [...alive(s)].sort((a, b) => a.seat - b.seat);
+  const i = ring.findIndex((p) => p.id === id);
+  if (i < 0 || ring.length < 2) return [];
+  const left = ring[(i - 1 + ring.length) % ring.length];
+  const right = ring[(i + 1) % ring.length];
+  return left.id === right.id ? [left] : [left, right];
+}
+/** Der Fuchs erfährt, ob unter der Person und ihren beiden Nachbarn ein Wolf ist. */
+export function foxInformation(s: GameCore, target: string) {
+  const p = s.players.find((x) => x.id === target);
+  if (!p) throw Error("Ungültiges Ziel.");
+  return [p, ...neighbours(s, target)].some((x) => isWolf(s, x));
 }
 export function witchInformation(s: GameCore) {
   return {
     healAvailable: s.potions.heal,
     poisonAvailable: s.potions.poison,
-    wolfTarget: s.potions.heal ? s.nightDraft.wolfTarget : null,
+    // Infiziert der Urwolf, stirbt niemand durch das Rudel.
+    wolfTarget:
+      s.potions.heal && !s.nightDraft.infect ? s.nightDraft.wolfTarget : null,
   };
 }
 export function resolveNight(d: NightDraft, s: GameCore) {
@@ -131,12 +206,20 @@ export function resolveNight(d: NightDraft, s: GameCore) {
     deaths[id] = [...(deaths[id] ?? []), cause];
   };
   let elderHit = s.elderHit;
-  if (d.wolfTarget && d.guardTarget !== d.wolfTarget && !d.heal) {
-    const victim = s.players.find((p) => p.id === d.wolfTarget);
-    // Der Dorfälteste übersteht den ersten Wolfsangriff, der ihn wirklich trifft.
+  // Der Leibwächter schützt vor jedem Wolfsangriff. Der Dorfälteste übersteht
+  // den ersten Angriff, der ihn wirklich trifft.
+  const attack = (id: string | null | undefined) => {
+    if (!id || d.guardTarget === id || deaths[id]) return;
+    const victim = s.players.find((p) => p.id === id);
     if (victim?.role === "elder" && !elderHit) elderHit = true;
-    else add(d.wolfTarget, "wolf_attack");
-  }
+    else add(id, "wolf_attack");
+  };
+  let converted: string | null = null;
+  if (d.wolfTarget && d.infect) {
+    if (d.guardTarget !== d.wolfTarget) converted = d.wolfTarget;
+  } else if (!d.heal) attack(d.wolfTarget);
+  if (d.bigWolfTarget !== d.wolfTarget) attack(d.bigWolfTarget);
+  attack(d.whiteTarget);
   if (d.poisonTarget) add(d.poisonTarget, "witch_poison");
   return {
     deaths,
@@ -147,18 +230,15 @@ export function resolveNight(d: NightDraft, s: GameCore) {
     guardPreviousTarget: d.guardTarget,
     elderHit,
     ravenMark: d.ravenTarget ?? null,
+    converted,
+    infectUsed: s.infectUsed || !!d.infect,
   };
 }
 /** Brummt der Bär? Er brummt, wenn ein direkter lebender Sitznachbar ein Werwolf ist. */
 export function bearGrowl(s: GameCore): boolean | null {
   const tamer = s.players.find((p) => p.alive && p.role === "bearTamer");
   if (!tamer) return null;
-  const ring = [...alive(s)].sort((a, b) => a.seat - b.seat);
-  if (ring.length < 2) return false;
-  const i = ring.findIndex((p) => p.id === tamer.id);
-  const left = ring[(i - 1 + ring.length) % ring.length];
-  const right = ring[(i + 1) % ring.length];
-  return left.role === "werewolf" || right.role === "werewolf";
+  return neighbours(s, tamer.id).some((p) => isWolf(s, p));
 }
 export function applyDeaths(
   s: GameCore,
@@ -201,6 +281,17 @@ export function applyDeaths(
         changed = true;
       }
     }
+  }
+  // Stirbt das Vorbild des Wilden Kindes, wird es heimlich zum Werwolf.
+  const child = s.players.find((p) => p.alive && p.role === "wildChild");
+  if (
+    child &&
+    s.wildModel &&
+    !s.players.find((p) => p.id === s.wildModel)?.alive &&
+    !(s.converted ?? []).includes(child.id)
+  ) {
+    s.converted = [...(s.converted ?? []), child.id];
+    s.newlyConverted = [...(s.newlyConverted ?? []), child.id];
   }
   res.hunters = s.players
     .filter(
@@ -272,6 +363,13 @@ export function evaluateVictory(
       winners: [],
       reason: "Nach allen Todesfolgen lebt niemand mehr.",
     };
+  if (living.length === 1 && teamOf(s, living[0]) === "white")
+    return {
+      kind: "white",
+      winners: [living[0].id],
+      reason:
+        "Der Weiße Werwolf hat alle überlebt, auch sein eigenes Rudel. Er gewinnt allein.",
+    };
   if (
     pairTeam(s) &&
     s.lovers?.every((id) => living.some((p) => p.id === id)) &&
@@ -284,7 +382,7 @@ export function evaluateVictory(
         "Das eigenständige Paar-Team sind die einzigen beiden Überlebenden.",
     };
   if (
-    !living.some((p) => p.role === "werewolf") &&
+    !living.some((p) => isWolf(s, p)) &&
     !living.some((p) => teamOf(s, p) === "lovers") &&
     living.some((p) => teamOf(s, p) === "village")
   )
@@ -338,12 +436,17 @@ export function wolvesUnstoppable(s: GameCore): boolean {
   const others = living.filter((p) => teamOf(s, p) !== "wolves");
   if (!wolves.length || !others.length) return false;
   const pair = s.lovers?.map((id) => s.players.find((p) => p.id === id)!);
-  if (pair?.every((p) => p.alive) && baseTeam(pair[0]) !== baseTeam(pair[1]))
+  if (
+    pair?.every((p) => p.alive) &&
+    baseTeam(s, pair[0]) !== baseTeam(s, pair[1])
+  )
     return false;
   if (others.some((p) => p.role === "witch" && s.potions.poison)) return false;
   if (others.some((p) => p.role === "hunter" && !s.hunterUsed.includes(p.id)))
     return false;
   if (others.some((p) => p.role === "raven")) return false;
+  // Der Weiße Werwolf jagt auch das Rudel; mit ihm ist nichts entschieden.
+  if (others.some((p) => p.role === "whiteWolf")) return false;
   const double = s.config.mayorEnabled && s.config.mayorVote === "double";
   const power = (group: Player[]) =>
     group.filter((p) => p.id !== s.idiotRevealed).length +

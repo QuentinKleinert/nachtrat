@@ -53,6 +53,12 @@ const taskNames: Record<string, string> = {
   werewolf: "Das Wolfsrudel",
   witch: "Hexe",
   raven: "Rabe",
+  wildChild: "Wildes Kind",
+  sisters: "Die Schwestern",
+  fox: "Fuchs",
+  urwolf: "Urwolf",
+  bigBadWolf: "Großer böser Wolf",
+  whiteWolf: "Weißer Werwolf",
   vote: "Deine geheime Stimme",
   hunter: "Dein letzter Schuss",
   mayorDecision: "Deine Entscheidung",
@@ -462,6 +468,26 @@ export default function App({
                               </>
                             )}
                           </button>
+                          {v.private.converted && (
+                            <div className="notice">
+                              <strong>
+                                Du gehörst jetzt zum Rudel. Du gewinnst mit den
+                                Wölfen und erwachst nachts mit ihnen.
+                              </strong>
+                            </div>
+                          )}
+                          {v.private.sister && (
+                            <div className="notice">
+                              <strong>
+                                Deine Schwester: {v.private.sister}
+                              </strong>
+                            </div>
+                          )}
+                          {v.private.model && (
+                            <div className="notice">
+                              <strong>Dein Vorbild: {v.private.model}</strong>
+                            </div>
+                          )}
                           {v.private.partner && (
                             <div className="notice">
                               <div>
@@ -589,6 +615,7 @@ export default function App({
                             village: "Das Dorf gewinnt.",
                             wolves: "Die Wölfe gewinnen.",
                             lovers: "Das Liebespaar gewinnt.",
+                            white: "Der Weiße Werwolf gewinnt allein.",
                             jester: "Der Jester gewinnt.",
                             draw: "Niemand gewinnt.",
                             aborted: "Die Partie wurde beendet.",
@@ -1161,7 +1188,11 @@ function Moderator({
         {mod.players.map((p) => (
           <div key={p.id}>
             <strong>{p.name}</strong>
-            <span>{roleInfo[p.role].name}</span>
+            <span>
+              {roleInfo[p.role].name}
+              {mod.converted.includes(p.id) ? " · jetzt Wolf" : ""}
+              {p.id === mod.wildModel ? " · Vorbild" : ""}
+            </span>
           </div>
         ))}
       </div>
@@ -1196,6 +1227,11 @@ function Moderator({
                 ?.name ?? "keines"}
               {mod.nightDraft.ravenTarget &&
                 ` · Rabe: ${mod.players.find((p) => p.id === mod.nightDraft.ravenTarget)?.name}`}
+              {mod.nightDraft.infect && " · Urwolf infiziert das Opfer"}
+              {mod.nightDraft.bigWolfTarget &&
+                ` · Großer böser Wolf: ${mod.players.find((p) => p.id === mod.nightDraft.bigWolfTarget)?.name}`}
+              {mod.nightDraft.whiteTarget &&
+                ` · Weißer Werwolf: ${mod.players.find((p) => p.id === mod.nightDraft.whiteTarget)?.name}`}
             </p>
           </div>
         </div>

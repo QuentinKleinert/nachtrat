@@ -22,6 +22,7 @@ export function ActionForm({
     action?.choice.reserveIndex?.toString() ?? "",
   );
   const [heal, setHeal] = useState(action?.choice.heal ?? false);
+  const [infect, setInfect] = useState(action?.choice.infect ?? false);
   const [poison, setPoison] = useState(action?.choice.poisonTarget ?? "");
   const [changed, setChanged] = useState(false);
   const select = (
@@ -55,9 +56,11 @@ export function ActionForm({
         ? { heal, poisonTarget: poison || null }
         : task.kind === "cupid"
           ? { target: target || null, secondTarget: second || null }
-          : ["ack", "lovers"].includes(task.kind)
-            ? {}
-            : { target: target || null };
+          : task.kind === "urwolf"
+            ? { infect }
+            : ["ack", "lovers", "sisters"].includes(task.kind)
+              ? {}
+              : { target: target || null };
   return (
     <form
       className="action-form"
@@ -71,6 +74,28 @@ export function ActionForm({
         <p>Lies deine Rolle in Ruhe. Bestätige erst, wenn du bereit bist.</p>
       ) : task.kind === "lovers" ? (
         <p>Merke dir deinen Partner und euer gemeinsames Ziel.</p>
+      ) : task.kind === "sisters" ? (
+        <p>Merke dir deine Schwester. Ihr gehört beide zum Dorf.</p>
+      ) : task.kind === "urwolf" ? (
+        <>
+          <div className="notice">
+            {task.targets[0]
+              ? `Das Rudel greift ${task.targets[0].name} an.`
+              : "Das Rudel greift diese Nacht niemanden an."}
+          </div>
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={infect}
+              disabled={!task.wolfTarget}
+              onChange={(e) => {
+                setInfect(e.target.checked);
+                setChanged(true);
+              }}
+            />{" "}
+            Infizieren statt töten (einmal pro Partie)
+          </label>
+        </>
       ) : task.kind === "thief" ? (
         <label>
           Deine Wahl
@@ -129,7 +154,11 @@ export function ActionForm({
               ? "Erste Person auswählen"
               : task.kind === "vote"
                 ? "Enthaltung"
-                : "Verzichten",
+                : task.kind === "wildChild"
+                  ? "Kein Vorbild"
+                  : task.kind === "bigBadWolf" || task.kind === "whiteWolf"
+                    ? "Niemanden reißen"
+                    : "Verzichten",
           )}
           {task.kind === "cupid" &&
             select(

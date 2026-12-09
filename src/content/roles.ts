@@ -126,6 +126,69 @@ export const roleInfo: Record<
       "Markiere nachts eine andere lebende Person oder verzichte. Am Morgen erfahren alle davon. Sie bekommt in der ersten Runde der nächsten Abstimmung zwei zusätzliche Stimmen.",
     goal: "Du gewinnst mit dem Dorf.",
   },
+  urwolf: {
+    name: "Urwolf",
+    team: "Wölfe · zählt als Wolf",
+    timing: "Jede Nacht · nach dem Rudel",
+    icon: "biohazard",
+    description:
+      "Du jagst mit dem Rudel. Einmal pro Partie darfst du das Opfer infizieren, statt es zu töten: Es überlebt, gehört ab dann heimlich zu den Wölfen und behält seine Fähigkeiten.",
+    goal: "Gewinne mit dem Rudel.",
+  },
+  bigBadWolf: {
+    name: "Großer böser Wolf",
+    team: "Wölfe · zählt als Wolf",
+    timing: "Jede Nacht · nach dem Rudel",
+    icon: "skull",
+    description:
+      "Du jagst mit dem Rudel. Solange noch kein Wolf gestorben ist, reißt du nachts allein ein zweites Opfer, das kein Wolf ist.",
+    goal: "Gewinne mit dem Rudel.",
+  },
+  whiteWolf: {
+    name: "Weißer Werwolf",
+    team: "Allein · zählt als Wolf",
+    timing: "Mit dem Rudel · jede zweite Nacht allein",
+    icon: "snowflake",
+    description:
+      "Du jagst mit dem Rudel, spielst aber nur für dich. In jeder zweiten Nacht darfst du zusätzlich einen anderen Wolf töten. Für Seherin und Fuchs bist du ein Werwolf.",
+    goal: "Gewinne allein: Du musst als Einziger überleben.",
+  },
+  wildChild: {
+    name: "Wildes Kind",
+    team: "Dorf · vielleicht Wolf",
+    timing: "Nur Nacht 1 · nach dem Liebespaar",
+    icon: "sprout",
+    description:
+      "Wähle in der ersten Nacht heimlich ein Vorbild. Stirbt dein Vorbild, wirst du selbst zum Werwolf und erwachst ab dann mit dem Rudel.",
+    goal: "Du gewinnst mit dem Dorf, solange dein Vorbild lebt, danach mit dem Rudel.",
+  },
+  sister: {
+    name: "Schwester",
+    team: "Dorf · zwei Karten",
+    timing: "Nur Nacht 1 · gemeinsam",
+    icon: "sisters",
+    description:
+      "Es gibt zwei Schwestern. In der ersten Nacht erkennt ihr einander und wisst ab dann sicher, wem ihr vertrauen könnt.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
+  fox: {
+    name: "Fuchs",
+    team: "Dorf",
+    timing: "Jede Nacht · nach der Seherin",
+    icon: "search",
+    description:
+      "Zeige nachts auf eine Person. Du erfährst, ob sie oder einer ihrer beiden lebenden Sitznachbarn ein Werwolf ist. Findest du keinen Wolf, verlierst du deine Spürnase für immer.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
+  scapegoat: {
+    name: "Sündenbock",
+    team: "Dorf",
+    timing: "Bei Gleichstand am Tag",
+    icon: "scale",
+    description:
+      "Endet eine Tagesabstimmung unentschieden, scheidest du aus. Es gibt dann keine Stichwahl und keinen Stichentscheid.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
 };
 export const calls: Record<NightStep, string> = {
   thief:
@@ -143,6 +206,17 @@ export const calls: Record<NightStep, string> = {
     "Die Hexe erwacht und entscheidet über ihre verbliebenen Tränke. Danach schließt sie wieder die Augen.",
   raven:
     "Der Rabe erwacht und markiert eine verdächtige Person. Danach schließt er wieder die Augen.",
+  wildChild:
+    "Das Wilde Kind erwacht und wählt heimlich sein Vorbild. Danach schließt es wieder die Augen.",
+  sisters:
+    "Die Schwestern erwachen und erkennen einander. Danach schließen beide wieder die Augen.",
+  fox: "Der Fuchs erwacht und wittert nach Wölfen. Danach schließt er wieder die Augen.",
+  urwolf:
+    "Der Urwolf erwacht und entscheidet, ob er das Opfer infiziert. Danach schließt er wieder die Augen.",
+  bigBadWolf:
+    "Der Große böse Wolf erwacht und sucht sich ein weiteres Opfer. Danach schließt er wieder die Augen.",
+  whiteWolf:
+    "Der Weiße Werwolf erwacht und darf einen anderen Wolf reißen. Danach schließt er wieder die Augen.",
 };
 export const nightNames: Record<NightStep, string> = {
   thief: "Der Dieb",
@@ -153,4 +227,10 @@ export const nightNames: Record<NightStep, string> = {
   werewolf: "Die Wölfe",
   witch: "Die Hexe",
   raven: "Der Rabe",
+  wildChild: "Das Wilde Kind",
+  sisters: "Die Schwestern",
+  fox: "Der Fuchs",
+  urwolf: "Der Urwolf",
+  bigBadWolf: "Der Große böse Wolf",
+  whiteWolf: "Der Weiße Werwolf",
 };

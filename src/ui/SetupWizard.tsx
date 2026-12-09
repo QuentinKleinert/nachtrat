@@ -233,7 +233,10 @@ export function SetupWizard({
                   <RoleIcon role="werewolf" />
                   <h2>Das Rudel</h2>
                 </div>
-                <p>Die gewählte Wolfzahl bleibt exakt erhalten.</p>
+                <p>
+                  Die gewählte Wolfzahl bleibt exakt erhalten. Urwolf, Großer
+                  böser Wolf und Weißer Werwolf ersetzen normale Wölfe.
+                </p>
               </div>
               <div className="counter small-counter">
                 <button
@@ -479,7 +482,7 @@ export function SetupWizard({
               {c.specialRoles.map((r) => (
                 <span key={r}>
                   <RoleIcon role={r} size={16} />
-                  {roleInfo[r].name}
+                  {r === "sister" ? "Zwei Schwestern" : roleInfo[r].name}
                 </span>
               ))}
               {!c.specialRoles.length && <span>Keine Spezialrollen</span>}

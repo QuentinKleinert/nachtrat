@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Eye, ArrowRight, Info, Volume2 } from "lucide-react";
 import type { Action, GameState, Player } from "../game/types";
 import {
+  foxInformation,
   getLegalTargets,
   getNightSchedule,
+  pack,
   pairTeam,
   seerInformation,
   witchInformation,
@@ -60,20 +62,40 @@ export function NightStepPanel({
   const [second, setSecond] = useState("");
   const [heal, setHeal] = useState(false);
   const [poison, setPoison] = useState("none");
+  const [infect, setInfect] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const actors =
+    step === "werewolf"
+      ? pack(s)
+      : s.players.filter(
+          (p) => p.alive && p.role === (step === "sisters" ? "sister" : step),
+        );
   const activeNames = new Intl.ListFormat("de", {
     style: "long",
     type: "conjunction",
   }).format(
-    s.players.filter((p) => p.alive && p.role === step).map((p) => p.name),
+    actors.map(
+      (p) => p.name + (s.converted.includes(p.id) ? " (verwandelt)" : ""),
+    ),
   );
   const pName = (id: string | null | undefined) =>
     s.players.find((p) => p.id === id)?.name ?? "niemand";
   const witch = witchInformation(s);
-  const isSimple = ["seer", "bodyguard", "werewolf", "raven"].includes(step);
+  const isSimple = [
+    "seer",
+    "bodyguard",
+    "werewolf",
+    "raven",
+    "fox",
+    "bigBadWolf",
+    "whiteWolf",
+    "wildChild",
+  ].includes(step);
   const ready =
     item.phantom ||
     step === "lovers" ||
+    step === "sisters" ||
+    step === "urwolf" ||
     (step === "witch" && !!poison) ||
     (step === "thief" && !!target) ||
     (step === "cupid" && !!target && !!second && target !== second) ||
@@ -87,6 +109,7 @@ export function NightStepPanel({
       reserveIndex: target === "none" ? null : Number(target),
       heal,
       poisonTarget: poison === "none" ? null : poison || null,
+      infect,
     };
     if (step === "seer" && target !== "none" && !item.phantom) {
       const info = seerInformation(s, target);
@@ -94,6 +117,17 @@ export function NightStepPanel({
         showPrivate({
           title: `Für die Seherin · ${pName(target)}`,
           text: info,
+        });
+      return;
+    }
+    if (step === "fox" && target !== "none" && !item.phantom) {
+      const found = foxInformation(s, target);
+      if (send(action))
+        showPrivate({
+          title: `Für den Fuchs · ${pName(target)} und Nachbarn`,
+          text: found
+            ? "Ja: Unter diesen drei ist mindestens ein Werwolf."
+            : "Nein: Hier ist kein Werwolf. Der Fuchs verliert seine Spürnase.",
         });
       return;
     }
@@ -117,15 +151,19 @@ export function NightStepPanel({
       </Eyebrow>
       <div className="phase-heading">
         <span className="phase-icon">
-          {step === "lovers" ? (
-            <RoleIcon role="cupid" size={34} />
-          ) : (
-            <RoleIcon role={step} size={34} />
-          )}
+          <RoleIcon
+            role={
+              step === "lovers" ? "cupid" : step === "sisters" ? "sister" : step
+            }
+            size={34}
+          />
         </span>
         <h1>
           {nightNames[step]}{" "}
-          {step === "werewolf" || step === "lovers" ? "erwachen" : "erwacht"}.
+          {["werewolf", "lovers", "sisters"].includes(step)
+            ? "erwachen"
+            : "erwacht"}
+          .
         </h1>
       </div>
       <blockquote>{calls[step]}</blockquote>
@@ -156,7 +194,15 @@ export function NightStepPanel({
               <TargetPicker
                 players={getLegalTargets(
                   s,
-                  step as "seer" | "bodyguard" | "werewolf" | "raven",
+                  step as
+                    | "seer"
+                    | "bodyguard"
+                    | "werewolf"
+                    | "raven"
+                    | "fox"
+                    | "bigBadWolf"
+                    | "whiteWolf"
+                    | "wildChild",
                 )}
                 value={target}
                 onChange={setTarget}
@@ -165,9 +211,78 @@ export function NightStepPanel({
                     ? "Keine Einigung – kein Angriff"
                     : step === "raven"
                       ? "Niemanden markieren"
-                      : "Diese Nacht aussetzen"
+                      : step === "wildChild"
+                        ? "Kein Vorbild wählen"
+                        : step === "bigBadWolf" || step === "whiteWolf"
+                          ? "Niemanden reißen"
+                          : "Diese Nacht aussetzen"
                 }
               />
+            )}
+            {step === "urwolf" && (
+              <>
+                <p>
+                  Opfer des Rudels:{" "}
+                  <strong>{pName(s.nightDraft.wolfTarget)}</strong>
+                </p>
+                <label className="toggle-row">
+                  <span>
+                    Infizieren statt töten
+                    <small>
+                      {s.nightDraft.wolfTarget
+                        ? "Einmal pro Partie. Das Opfer überlebt und erwacht ab der nächsten Nacht mit dem Rudel."
+                        : "Ohne Rudelopfer nicht möglich."}
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    disabled={!s.nightDraft.wolfTarget}
+                    checked={infect}
+                    onChange={(e) => setInfect(e.target.checked)}
+                  />
+                </label>
+              </>
+            )}
+            {step === "sisters" && (
+              <button
+                className="secondary"
+                onClick={() =>
+                  showPrivate({
+                    title: "Nur für die Schwestern",
+                    text:
+                      actors.length > 1
+                        ? `${activeNames} sind Schwestern. Ihr gehört beide zum Dorf.`
+                        : `${activeNames}: Deine Schwester ist nicht im Spiel.`,
+                  })
+                }
+              >
+                <Eye size={17} />
+                Schwestern privat informieren
+              </button>
+            )}
+            {step === "fox" && (
+              <p className="small muted">
+                Der Fuchs erfährt, ob die gewählte Person oder einer ihrer
+                beiden lebenden Sitznachbarn ein Werwolf ist. Bei „Nein“
+                verliert er seine Spürnase.
+              </p>
+            )}
+            {step === "wildChild" && (
+              <p className="small muted">
+                Stirbt das Vorbild, wird das Wilde Kind heimlich zum Werwolf.
+              </p>
+            )}
+            {step === "bigBadWolf" && (
+              <p className="small muted">
+                Ein zweites Opfer zusätzlich zum Rudel. Nur solange noch kein
+                Wolf gestorben ist.
+              </p>
+            )}
+            {step === "whiteWolf" && (
+              <p className="small muted">
+                Nur ein anderer Wolf ist ein gültiges Ziel. Der Weiße Werwolf
+                spielt für sich allein.
+              </p>
             )}
             {step === "raven" && (
               <p className="small muted">
@@ -346,7 +461,17 @@ export function NightStepPanel({
                         ? target === "none"
                           ? "Der Rabe markiert niemanden."
                           : `Der Rabe markiert ${pName(target)}.`
-                        : `Ziel: ${target === "none" ? "keine Aktion" : pName(target)}.`}
+                        : step === "urwolf"
+                          ? infect
+                            ? `${pName(s.nightDraft.wolfTarget)} wird infiziert und gehört ab jetzt zum Rudel.`
+                            : "Der Urwolf infiziert diese Nacht nicht."
+                          : step === "sisters"
+                            ? "Die Schwestern wurden privat informiert und schließen die Augen."
+                            : step === "wildChild"
+                              ? target === "none"
+                                ? "Das Wilde Kind wählt kein Vorbild."
+                                : `${pName(target)} wird das Vorbild des Wilden Kindes.`
+                              : `Ziel: ${target === "none" ? "keine Aktion" : pName(target)}.`}
           </p>
           {step === "bodyguard" && target === "none" && !item.phantom && (
             <p className="warning">

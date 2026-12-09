@@ -20,6 +20,7 @@ import {
   startResolution,
   toPublicView,
   witchInformation,
+  foxInformation,
 } from "./rules";
 import { parseGame, saveGame, STORAGE_KEY } from "../storage/store";
 function cfg(p: Partial<Config> = {}): Config {
@@ -885,5 +886,183 @@ describe("Neue Rollen", () => {
     s.nightDraft = { ...emptyNight(), wolfTarget: "3", ravenTarget: "3" };
     s = cmd(s, { type: "CONFIRM_NIGHT" });
     expect(s.ravenMark).toBeNull();
+  });
+});
+describe("Weitere Rollen", () => {
+  const night = (s: GameState, step: GameState["nightStep"], round = 1) => {
+    s.phase = "night";
+    s.round = round;
+    s.nightStep = step;
+    return s;
+  };
+  it("Sonderwölfe zählen als Wölfe, Schwestern belegen zwei Karten", () => {
+    const c = cfg({
+      wolfCount: 2,
+      specialRoles: ["urwolf", "sister", "seer"],
+      omitOneSpecial: false,
+    });
+    expect(validateSetup(c).errors).toEqual([]);
+    for (let seed = 0; seed < 50; seed++) {
+      const d = createDeal(c, seededRandom(seed));
+      expect(d.cards.filter((r) => r === "werewolf")).toHaveLength(1);
+      expect(d.cards.filter((r) => r === "urwolf")).toHaveLength(1);
+      expect(d.cards.filter((r) => r === "sister")).toHaveLength(2);
+      expect(d.cards).toHaveLength(8);
+    }
+    expect(
+      validateSetup(
+        cfg({
+          wolfCount: 1,
+          specialRoles: ["urwolf", "bigBadWolf"],
+          omitOneSpecial: false,
+        }),
+      ).errors.join(),
+    ).toContain("zählen als Wölfe");
+  });
+  it("Der Dieb bekommt nie einen Sonderwolf in die Reserve", () => {
+    for (let seed = 0; seed < 120; seed++) {
+      const d = createDeal(
+        cfg({
+          wolfCount: 2,
+          specialRoles: ["thief", "whiteWolf", "fox", "sister"],
+          omitOneSpecial: false,
+        }),
+        seededRandom(seed),
+      );
+      expect(d.reserveCards).not.toContain("whiteWolf");
+      expect(d.cards).toContain("whiteWolf");
+      expect(d.cards).toHaveLength(8);
+    }
+  });
+  it("Urwolf infiziert statt zu töten, das Opfer gehört dann zum Rudel", () => {
+    let s = night(fixture(["werewolf", "urwolf", "seer", "witch"]), "werewolf");
+    expect(getNightSchedule(s).map((x) => x.step)).toEqual([
+      "seer",
+      "werewolf",
+      "urwolf",
+      "witch",
+    ]);
+    s = cmd(s, { type: "NIGHT_ACTION", step: "werewolf", target: "2" });
+    expect(s.nightStep).toBe("urwolf");
+    s = cmd(s, { type: "NIGHT_ACTION", step: "urwolf", infect: true });
+    expect(witchInformation(s).wolfTarget).toBeNull();
+    s = cmd(s, { type: "NIGHT_ACTION", step: "witch" });
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.resolution!.deaths).toEqual([]);
+    expect(s.converted).toEqual(["2"]);
+    expect(s.newlyConverted).toEqual(["2"]);
+    expect(seerInformation(s, "2")).toBe("Seherin, inzwischen ein Werwolf");
+    s.config.seerMode = "binary";
+    expect(seerInformation(s, "2")).toBe("Werwolf");
+    expect(getLegalTargets(s, "werewolf").map((p) => p.id)).not.toContain("2");
+    s = finish(s);
+    s.phase = "nightIntro";
+    s = cmd(s, { type: "BEGIN_NIGHT" });
+    expect(s.newlyConverted).toEqual([]);
+    const urwolf = getNightSchedule(s).find((x) => x.step === "urwolf")!;
+    expect(urwolf.phantom).toBe(true);
+  });
+  it("Der Leibwächter verhindert die Infektion", () => {
+    const s = fixture(["werewolf", "urwolf", "bodyguard"]);
+    const r = resolveNight(
+      { ...emptyNight(), wolfTarget: "3", infect: true, guardTarget: "3" },
+      s,
+    );
+    expect(r.converted).toBeNull();
+    expect(r.infectUsed).toBe(true);
+    expect(r.deaths).toEqual({});
+  });
+  it("Großer böser Wolf reißt ein zweites Opfer, bis ein Wolf gestorben ist", () => {
+    let s = night(fixture(["werewolf", "bigBadWolf", "witch"]), "werewolf");
+    s = cmd(s, { type: "NIGHT_ACTION", step: "werewolf", target: "3" });
+    expect(s.nightStep).toBe("bigBadWolf");
+    expect(() =>
+      cmd(s, { type: "NIGHT_ACTION", step: "bigBadWolf", target: "0" }),
+    ).toThrow();
+    s = cmd(s, { type: "NIGHT_ACTION", step: "bigBadWolf", target: "4" });
+    s = cmd(s, { type: "NIGHT_ACTION", step: "witch" });
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.resolution!.deaths.sort()).toEqual(["3", "4"]);
+    s = finish(s);
+    liveOnly(
+      s,
+      s.players.filter((p) => p.id !== "0" && p.alive).map((p) => p.id),
+    );
+    expect(
+      getNightSchedule(s).find((x) => x.step === "bigBadWolf")?.phantom,
+    ).toBe(true);
+  });
+  it("Weißer Werwolf: jede zweite Nacht ein Wolf als Ziel, Sieg nur allein", () => {
+    const s = fixture(["werewolf", "whiteWolf", "villager", "villager"]);
+    s.round = 1;
+    expect(getNightSchedule(s).some((x) => x.step === "whiteWolf")).toBe(false);
+    s.round = 2;
+    expect(getNightSchedule(s).some((x) => x.step === "whiteWolf")).toBe(true);
+    expect(getLegalTargets(s, "whiteWolf").map((p) => p.id)).toEqual(["0"]);
+    expect(getLegalTargets(s, "werewolf").map((p) => p.id)).not.toContain("1");
+    liveOnly(s, ["0", "1"]);
+    expect(evaluateVictory(s)).toBeNull();
+    s.config.wolfWin = "early";
+    expect(evaluateVictory(s)).toBeNull();
+    liveOnly(s, ["1"]);
+    expect(evaluateVictory(s)).toMatchObject({ kind: "white", winners: ["1"] });
+    liveOnly(s, ["1", "2"]);
+    expect(evaluateVictory(s)).toBeNull();
+    liveOnly(s, ["2", "3"]);
+    expect(evaluateVictory(s)?.kind).toBe("village");
+  });
+  it("Wildes Kind wird zum Wolf, wenn sein Vorbild stirbt", () => {
+    let s = night(fixture(["werewolf", "wildChild", "seer"]), "wildChild");
+    expect(() =>
+      cmd(s, { type: "NIGHT_ACTION", step: "wildChild", target: "1" }),
+    ).toThrow();
+    s = cmd(s, { type: "NIGHT_ACTION", step: "wildChild", target: "2" });
+    expect(s.wildModel).toBe("2");
+    s.phase = "nightReview";
+    s.nightDraft = { ...emptyNight(), wolfTarget: "2" };
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.converted).toEqual(["1"]);
+    expect(s.newlyConverted).toEqual(["1"]);
+    expect(getLegalTargets(s, "werewolf").map((p) => p.id)).not.toContain("1");
+  });
+  it("Schwestern erwachen in der ersten Nacht, zwei Karten sind gültig", () => {
+    const s = fixture(["werewolf", "sister", "sister", "seer"]);
+    s.config.specialRoles = ["sister", "seer"];
+    s.round = 1;
+    const item = getNightSchedule(s).find((x) => x.step === "sisters")!;
+    expect(item.phantom).toBe(false);
+    s.round = 2;
+    expect(getNightSchedule(s).some((x) => x.step === "sisters")).toBe(false);
+    s.config.wolfCount = 1;
+    s.config.omitOneSpecial = false;
+    s.omittedRole = null;
+    expect(() => parseGame(JSON.stringify(s))).not.toThrow();
+  });
+  it("Fuchs findet Wölfe unter Nachbarn und verliert sonst seine Spürnase", () => {
+    let s = night(
+      fixture(["villager", "fox", "villager", "villager", "werewolf"]),
+      "fox",
+      2,
+    );
+    expect(foxInformation(s, "3")).toBe(true);
+    expect(foxInformation(s, "1")).toBe(false);
+    s = cmd(s, { type: "NIGHT_ACTION", step: "fox", target: "3" });
+    expect(s.foxPower).toBe(true);
+    s = night(s, "fox", 3);
+    s = cmd(s, { type: "NIGHT_ACTION", step: "fox", target: "0" });
+    expect(s.foxPower).toBe(false);
+    expect(getNightSchedule(s).find((x) => x.step === "fox")?.phantom).toBe(
+      true,
+    );
+  });
+  it("Sündenbock stirbt bei Gleichstand statt Stichwahl oder Stichentscheid", () => {
+    let s = fixture(["werewolf", "scapegoat"]);
+    s.mayorId = "7";
+    s.phase = "dayDiscussion";
+    s = cmd(s, { type: "START_VOTE" });
+    s = cmd(s, { type: "SUBMIT_COUNTS", counts: { "0": 3, "2": 3 } });
+    expect(s.phase).toBe("resolution");
+    expect(s.resolution!.deaths).toEqual(["1"]);
+    expect(s.eventLog.at(-1)!.text).toContain("Sündenbock");
   });
 });
