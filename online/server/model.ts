@@ -112,12 +112,19 @@ export const defaultSettings = (): Settings => {
     voteSeconds: 90,
   });
 };
-export function member(authId: string, name: string, now: number): Member {
+export function member(
+  authId: string,
+  name: string,
+  now: number,
+  spectator = false,
+): Member {
   return {
     id: randomUUID(),
     authId,
     name: nameSchema.parse(name),
-    ready: false,
+    // Ein Tischgerät spielt nicht mit und muss nicht bereit melden.
+    ready: spectator,
+    ...(spectator ? { spectator: true } : {}),
     seat: 0,
     lastSeen: now,
     sessionVersion: 1,
@@ -125,8 +132,13 @@ export function member(authId: string, name: string, now: number): Member {
     playerId: null,
   };
 }
-export function createRoom(authId: string, name: string, now: number): Room {
-  const m = member(authId, name, now);
+export function createRoom(
+  authId: string,
+  name: string,
+  now: number,
+  spectator = false,
+): Room {
+  const m = member(authId, name, now, spectator);
   return {
     id: randomUUID(),
     code: code(),
@@ -164,7 +176,13 @@ const mustModerate = (r: Room, m: Member) => {
       403,
     );
 };
-export function joinRoom(r: Room, authId: string, name: string, now: number) {
+export function joinRoom(
+  r: Room,
+  authId: string,
+  name: string,
+  now: number,
+  spectator = false,
+) {
   const existing = r.members.find((m) => m.authId === authId);
   if (existing) return existing;
   if (r.play)
@@ -172,8 +190,8 @@ export function joinRoom(r: Room, authId: string, name: string, now: number) {
       "STARTED",
       "Diese Partie läuft bereits. Nutze deinen bestehenden Zugang oder Wiederherstellungscode.",
     );
-  if (r.members.length >= 19) fail("FULL", "Dieser Raum ist voll.");
-  const m = member(authId, name, now);
+  if (r.members.length >= 20) fail("FULL", "Dieser Raum ist voll.");
+  const m = member(authId, name, now, spectator);
   if (
     r.members.some(
       (x) => x.name.toLocaleLowerCase("de") === m.name.toLocaleLowerCase("de"),
@@ -732,7 +750,7 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
       if (deputy && !r.members.some((x) => x.id === deputy))
         fail("MEMBER", "Diese Vertretung ist nicht im Raum.");
       r.deputyId = deputy;
-      r.members.forEach((x) => (x.ready = false));
+      r.members.forEach((x) => (x.ready = !!x.spectator));
       break;
     }
     case "REORDER": {
@@ -767,7 +785,7 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
       mustOrganize(r, m);
       if (p) fail("STARTED", "Diese Partie wurde bereits gestartet.");
       const active = r.members
-        .filter((x) => x.id !== r.moderatorId)
+        .filter((x) => x.id !== r.moderatorId && !x.spectator)
         .sort((a, b) => a.seat - b.seat);
       if (!r.members.every((x) => x.ready))
         fail("READY", "Alle Personen müssen bereit sein.");
@@ -984,7 +1002,7 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
         fail("PHASE", "Beende zuerst die laufende Partie.");
       r.play = null;
       r.members.forEach((x) => {
-        x.ready = false;
+        x.ready = !!x.spectator;
         x.playerId = null;
       });
       break;

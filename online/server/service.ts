@@ -93,16 +93,20 @@ export class GameService {
     normalizeRoom(r.room);
     return r;
   }
-  async create(auth: string, name: string, command: string) {
+  async create(auth: string, name: string, command: string, spectator = false) {
     uuid.parse(command);
-    const requestHash = hash(JSON.stringify({ name, command }));
+    const requestHash = hash(
+      JSON.stringify(
+        spectator ? { name, command, spectator } : { name, command },
+      ),
+    );
     const receipt = (await this.rpc("nachtrat_receipt", {
       p_auth: auth,
       p_command: command,
     })) as Receipt | null;
     if (receipt) return this.verifyReceipt(receipt, requestHash);
     await this.limit(`create:${auth}`, 5, 3600);
-    const room = createRoom(auth, name, Date.now());
+    const room = createRoom(auth, name, Date.now(), spectator);
     const c = (await this.rpc("nachtrat_create", {
       p_document: room,
       p_auth: auth,
@@ -114,7 +118,13 @@ export class GameService {
       ? this.verifyReceipt(c.receipt!, requestHash)
       : c.response!;
   }
-  async join(auth: string, inputCode: string, name: string, command: string) {
+  async join(
+    auth: string,
+    inputCode: string,
+    name: string,
+    command: string,
+    spectator = false,
+  ) {
     uuid.parse(command);
     const roomCode = normalizeCode(z.string().max(20).parse(inputCode));
     if (!/^[A-Z2-9]{6}$/.test(roomCode))
@@ -124,9 +134,13 @@ export class GameService {
       roomCode,
       auth,
       command,
-      hash(JSON.stringify({ roomCode, name })),
+      hash(
+        JSON.stringify(
+          spectator ? { roomCode, name, spectator } : { roomCode, name },
+        ),
+      ),
       (r, now) => {
-        joinRoom(r, auth, name, now);
+        joinRoom(r, auth, name, now, spectator);
         return { roomId: r.id };
       },
       "normal",

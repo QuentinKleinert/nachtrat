@@ -45,6 +45,7 @@ import {
 } from "./NightStep";
 import { TimerDisplay } from "./PublicScreen";
 import { downloadFile } from "../storage/store";
+import { VoicePicker } from "./voice";
 export type ShowPrivate = (data: {
   title: string;
   text: string;
@@ -664,6 +665,7 @@ export function ModeratorScreen({
               <Volume2 size={18} />
               Nachtaufrufe automatisch vorlesen: {readAloud ? "an" : "aus"}
             </button>
+            <VoicePicker />
             <button
               onClick={() => {
                 if ("speechSynthesis" in window) speechSynthesis.cancel();

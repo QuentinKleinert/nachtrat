@@ -72,6 +72,7 @@ export function createHandler(
             auth,
             z.string().parse(data.name),
             z.string().parse(data.commandId),
+            z.boolean().optional().parse(data.spectator) ?? false,
           );
           break;
         case "join":
@@ -80,6 +81,7 @@ export function createHandler(
             z.string().parse(data.code),
             z.string().parse(data.name),
             z.string().parse(data.commandId),
+            z.boolean().optional().parse(data.spectator) ?? false,
           );
           break;
         case "command":

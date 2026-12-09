@@ -32,8 +32,9 @@ import {
   newsLines,
   narratorEnabled,
   setNarrator,
-  useCues,
+  useNarrator,
 } from "./ui/Cues";
+import { VoicePicker } from "./ui/voice";
 import { roleInfo } from "./content/roles";
 import { post, view, subscribe } from "./client";
 import type { View } from "./client";
@@ -118,7 +119,8 @@ export default function App({
     [card, setCard] = useState(false),
     [recovery, setRecovery] = useState(""),
     [confirm, setConfirm] = useState<Confirmation | null>(null),
-    [narrator, setNarratorState] = useState(narratorEnabled);
+    [narrator, setNarratorState] = useState(narratorEnabled),
+    [narratorDialog, setNarratorDialog] = useState(false);
   const pending = useRef<{ op: string; data: Record<string, unknown> } | null>(
       null,
     ),
@@ -262,7 +264,11 @@ export default function App({
   };
   const action = (choice: Choice, version: number) =>
     void send("ACTION", { choice }, version);
-  useCues(v, narrator);
+  useNarrator(v, narrator);
+  const switchNarrator = (on: boolean) => {
+    setNarrator(on);
+    setNarratorState(on);
+  };
   const exit = () => {
     localStorage.removeItem(roomKey());
     setRoom("");
@@ -316,7 +322,11 @@ export default function App({
         </div>
       )}
       {!room ? (
-        <Home busy={busy} perform={perform} />
+        <Home
+          busy={busy}
+          perform={perform}
+          onTableDevice={() => switchNarrator(true)}
+        />
       ) : !v ? (
         <main className="waiting">
           <Moon size={36} />
@@ -341,15 +351,10 @@ export default function App({
             </span>
             <button
               className={`text-button narrator-toggle ${narrator ? "on" : ""}`}
-              aria-pressed={narrator}
-              title="Liest Aufrufe und Morgenmeldungen laut vor. Am besten nur auf einem Handy in der Tischmitte einschalten."
-              onClick={() => {
-                setNarrator(!narrator);
-                setNarratorState(!narrator);
-              }}
+              onClick={() => setNarratorDialog(true)}
             >
               {narrator ? <Volume2 size={16} /> : <VolumeX size={16} />}
-              <span>Vorlesen</span>
+              <span>Erzähler</span>
             </button>
             <button
               className="text-button"
@@ -441,36 +446,44 @@ export default function App({
                 />
               )}
               <News v={v} />
-              <div className="game-grid">
+              <div
+                className={`game-grid ${v.self.playerId || v.self.moderator ? "" : "watcher"}`}
+              >
                 <section className="stack">
-                  {v.public.phase !== "gameOver" && (
-                    <section className="panel private-entry">
-                      <div>
-                        <LockKeyhole size={23} />
+                  {v.public.phase !== "gameOver" &&
+                    (v.self.playerId || v.self.moderator) && (
+                      <section className="panel private-entry">
                         <div>
-                          <h2>
-                            {v.self.moderator
-                              ? "Deine Spielleitung"
-                              : "Nur für dich"}
-                          </h2>
-                          <p>
-                            Privates wird beim Wechseln der App wieder verdeckt.
-                          </p>
+                          <LockKeyhole size={23} />
+                          <div>
+                            <h2>
+                              {v.self.moderator
+                                ? "Deine Spielleitung"
+                                : "Nur für dich"}
+                            </h2>
+                            <p>
+                              Privates wird beim Wechseln der App wieder
+                              verdeckt.
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <button
-                        className="secondary"
-                        disabled={!online}
-                        onClick={() => {
-                          setPrivateOpen(!privateOpen);
-                          setCard(false);
-                        }}
-                      >
-                        {privateOpen ? <EyeOff size={18} /> : <Eye size={18} />}{" "}
-                        {privateOpen ? "Privates verbergen" : "Privat öffnen"}
-                      </button>
-                    </section>
-                  )}
+                        <button
+                          className="secondary"
+                          disabled={!online}
+                          onClick={() => {
+                            setPrivateOpen(!privateOpen);
+                            setCard(false);
+                          }}
+                        >
+                          {privateOpen ? (
+                            <EyeOff size={18} />
+                          ) : (
+                            <Eye size={18} />
+                          )}{" "}
+                          {privateOpen ? "Privates verbergen" : "Privat öffnen"}
+                        </button>
+                      </section>
+                    )}
                   {privateOpen && online && (
                     <section className="panel private-panel">
                       <Eyebrow>
@@ -831,6 +844,28 @@ export default function App({
           Zur ursprünglichen Version <ArrowRight size={13} />
         </a>
       </footer>
+      {narratorDialog && (
+        <Dialog title="Erzähler" onClose={() => setNarratorDialog(false)}>
+          <p>
+            Der Erzähler führt laut durch die Partie: Er sagt die Nacht an,
+            weckt jede Rolle, verkündet am Morgen die Opfer und leitet
+            Diskussion und Abstimmung ein. Er nennt nur, was alle wissen dürfen.
+          </p>
+          <p className="small muted">
+            Schalte ihn nur auf einem Gerät ein, am besten auf einem Tischgerät
+            an einer Bluetooth-Box. Lass Nachtrat dabei geöffnet; der Bildschirm
+            bleibt automatisch an.
+          </p>
+          <button
+            className={narrator ? "secondary full" : "primary full"}
+            onClick={() => switchNarrator(!narrator)}
+          >
+            {narrator ? <VolumeX size={18} /> : <Volume2 size={18} />}{" "}
+            {narrator ? "Erzähler ausschalten" : "Erzähler einschalten"}
+          </button>
+          <VoicePicker />
+        </Dialog>
+      )}
       {recovery && (
         <Dialog
           title="Dein persönlicher Wiederherstellungscode"
@@ -879,10 +914,13 @@ export default function App({
 function Home({
   busy,
   perform,
+  onTableDevice,
 }: {
   busy: boolean;
   perform: (op: string, data: Record<string, unknown>) => Promise<void>;
+  onTableDevice: () => void;
 }) {
+  const [table, setTable] = useState(false);
   const [mode, setMode] = useState<"create" | "join" | "recover">(() =>
       new URLSearchParams(location.search).has("join") ? "join" : "create",
     ),
@@ -944,7 +982,15 @@ function Home({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void perform(mode, { name, code, commandId: crypto.randomUUID() });
+            const spectator = table && mode !== "recover";
+            // Der Klick schaltet zugleich den Erzähler frei.
+            if (spectator) onTableDevice();
+            void perform(mode, {
+              name,
+              code,
+              commandId: crypto.randomUUID(),
+              ...(spectator ? { spectator: true } : {}),
+            });
           }}
         >
           {mode !== "recover" && (
@@ -986,6 +1032,22 @@ function Home({
                 autoComplete="off"
                 onChange={(e) => setCode(e.target.value)}
               />
+            </label>
+          )}
+          {mode !== "recover" && (
+            <label className="check-line table-device">
+              <input
+                type="checkbox"
+                checked={table}
+                onChange={(e) => {
+                  setTable(e.target.checked);
+                  if (e.target.checked && !name.trim()) setName("Tisch");
+                }}
+              />{" "}
+              <span>
+                Als Tischgerät: spielt nicht mit und erzählt laut, zum Beispiel
+                an einer Bluetooth-Box
+              </span>
             </label>
           )}
           <button className="primary full" disabled={busy}>

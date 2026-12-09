@@ -13,11 +13,20 @@ import { isWolfRole } from "../src/game/setup";
 /** Ein Raum mit festen Rollen in Sitzreihenfolge, bereit nach dem Start. */
 const names = ["Kim", "Toni", "Jule", "Lea", "Mara", "Loris", "Ben", "Nora"];
 
-export function setup(roles: Role[], settings: Partial<Settings> = {}) {
+export function setup(
+  roles: Role[],
+  settings: Partial<Settings> = {},
+  opts: { table?: boolean } = {},
+) {
   const clock = { now: 100000 };
-  const room = createRoom(randomUUID(), "Alex", clock.now);
-  for (const name of names.slice(0, roles.length - 1))
-    joinRoom(room, randomUUID(), name, clock.now);
+  // Mit Tischgerät: Es gründet den Raum und spielt nicht mit.
+  const room = opts.table
+    ? createRoom(randomUUID(), "Tisch", clock.now, true)
+    : createRoom(randomUUID(), "Alex", clock.now);
+  const joiners = opts.table
+    ? ["Alex", ...names].slice(0, roles.length)
+    : names.slice(0, roles.length - 1);
+  for (const name of joiners) joinRoom(room, randomUUID(), name, clock.now);
   Object.assign(room.settings, {
     mode: "auto",
     pace: "relaxed",
@@ -64,7 +73,8 @@ export function setup(roles: Role[], settings: Partial<Settings> = {}) {
       ),
     );
   const ackAll = () => {
-    for (const m of room.members) command(m, "ACTION", { choice: {} });
+    for (const m of room.members.filter((x) => x.playerId))
+      command(m, "ACTION", { choice: {} });
     expect(advanceIfDue(room, clock.now)).toBe(true);
   };
   const readyAll = () => {

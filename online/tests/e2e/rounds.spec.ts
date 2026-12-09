@@ -22,37 +22,27 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       browser.newPage({ baseURL, viewport: { width: 390, height: 844 } }),
     ),
   );
+  // Ein Tischgerät an der Box erzählt für die ganze Runde.
+  const table = await browser.newPage({
+    baseURL,
+    viewport: { width: 820, height: 1180 },
+  });
   const latest = new Map<Page, View>();
   const button = (p: Page, name: string) =>
     p.getByRole("button", { name, exact: true });
   try {
-    // Vibration und Vorlesen abfangen, um sie zählen zu können.
-    for (const p of pages)
-      await p.addInitScript(() => {
-        const w = window as unknown as {
-          __vibrations: number;
-          __spoken: string[];
-        };
-        w.__vibrations = 0;
-        w.__spoken = [];
-        Object.defineProperty(navigator, "vibrate", {
-          value: () => {
-            w.__vibrations++;
-            return true;
-          },
-        });
-        speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
-          w.__spoken.push(u.text);
-        };
-      });
-    const cue = (p: Page) =>
-      p.evaluate(() => {
-        const w = window as unknown as {
-          __vibrations: number;
-          __spoken: string[];
-        };
-        return { vibrations: w.__vibrations, spoken: w.__spoken };
-      });
+    // Vorlesen abfangen, um das Gesagte prüfen zu können.
+    await table.addInitScript(() => {
+      const w = window as unknown as { __spoken: string[] };
+      w.__spoken = [];
+      speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
+        w.__spoken.push(u.text);
+      };
+    });
+    const spoken = () =>
+      table.evaluate(
+        () => (window as unknown as { __spoken: string[] }).__spoken,
+      );
     for (const p of pages)
       p.on("response", async (response) => {
         if (response.url().includes("/api/game?room=") && response.ok())
@@ -75,6 +65,15 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await button(p, "Ins Dorf eintreten").click();
       await expect(p.getByLabel("Raumcode")).toHaveText(code);
     }
+    await table.goto("/?join=" + code);
+    await table.getByLabel(/Als Tischgerät/).check();
+    await expect(table.getByLabel("Dein Name")).toHaveValue("Tisch");
+    await button(table, "Ins Dorf eintreten").click();
+    await expect(table.getByLabel("Raumcode")).toHaveText(code);
+    await expect(
+      table.getByText(/Tischgerät · spielt nicht mit/),
+    ).toBeVisible();
+    expect(await spoken()).toContain("Der Erzähler ist bereit.");
     for (const moderated of [true, false]) {
       const mod = pages[1],
         actors = moderated ? pages.filter((p) => p !== mod) : pages;
@@ -110,11 +109,12 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await expect(
         host.getByText(`0 von ${actors.length} haben ihre Karte gelesen`),
       ).toBeVisible();
-      if (!moderated) {
-        // Ein Handy übernimmt den Erzähler für den ganzen Tisch.
-        await button(host, "Vorlesen").click();
-        expect((await cue(host)).spoken).toContain("Der Erzähler ist bereit.");
-      }
+      await expect
+        .poll(spoken)
+        .toContain(
+          "Willkommen in Nachtrat. Jeder schaut sich jetzt heimlich seine Rolle an und bestätigt sie auf dem Handy. Lasst euch Zeit.",
+        );
+      await expect(button(table, "Privat öffnen")).toHaveCount(0);
       await expect(
         host.getByText("Lies deine Rolle in Ruhe.", { exact: true }),
       ).toBeVisible();
@@ -148,15 +148,9 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await expect(
         sleeper.getByText("Augen zu. Das Dorf schläft."),
       ).toBeVisible();
-      // Alle Handys vibrieren gleich, auch die ohne Aufgabe.
-      for (const p of pages)
-        await expect
-          .poll(async () => (await cue(p)).vibrations)
-          .toBeGreaterThan(0);
-      if (!moderated)
-        await expect
-          .poll(async () => (await cue(host)).spoken)
-          .toContain("Die Nacht beginnt. Alle schließen die Augen.");
+      await expect
+        .poll(spoken)
+        .toContain("Die Nacht bricht herein. Das ganze Dorf schläft ein.");
       if (!moderated)
         await Promise.all(
           actors
@@ -178,8 +172,7 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
         timeout: 45000,
       });
       await expect(host.getByText(/^Heute Nacht/)).toBeVisible();
-      if (!moderated)
-        expect((await cue(host)).spoken).toContain("Das Dorf erwacht.");
+      await expect.poll(spoken).toContain("Es wird Tag. Das Dorf erwacht.");
       await button(host, "Abstimmung beginnen").click();
       const voteFor = async (p: Page) => {
         await expect(p.getByLabel("Deine Stimme")).toBeVisible();
@@ -207,14 +200,18 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await expect(
         host.getByText("Alle haben abgestimmt. Gleich wird ausgewertet"),
       ).toBeVisible();
+      expect(await spoken()).toContain(
+        "Die Diskussion ist vorbei. Stimmt jetzt geheim auf euren Handys ab.",
+      );
       // Alle haben abgestimmt: nach kurzer Bedenkzeit wird ausgewertet.
       await expect(
         host.getByRole("heading", { name: "Das Dorf gewinnt." }),
       ).toBeVisible({ timeout: 55000 });
+      await expect.poll(spoken).toContain("Das Dorf gewinnt!");
       if (moderated) await button(host, "Neue Partie in diesem Raum").click();
     }
   } finally {
-    await Promise.all(pages.map((p) => p.context().close()));
+    await Promise.all([...pages, table].map((p) => p.context().close()));
   }
 });
 

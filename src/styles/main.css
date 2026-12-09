@@ -1475,6 +1475,15 @@ blockquote {
   color: var(--gold-light);
   font-weight: 600;
 }
+.voice-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+.voice-picker button {
+  align-self: flex-start;
+}
 .menu-list {
   display: flex;
   flex-direction: column;

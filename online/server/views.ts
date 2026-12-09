@@ -29,6 +29,7 @@ export function publicView(r: Room) {
         seat: m.seat,
         ready: p ? undefined : m.ready,
         playerId: m.playerId,
+        spectator: !!m.spectator,
       })),
     gameId: g?.gameId ?? null,
     phaseId: w?.id ?? null,

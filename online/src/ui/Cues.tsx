@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Check, Eye, Moon } from "lucide-react";
 import type { View } from "../client";
-import { roleInfo } from "../content/roles";
+import { nightNames, roleInfo } from "../content/roles";
+import type { NightStep } from "../game/types";
+import { keepScreenOn, speak, stopSpeaking } from "./voice";
 
 /** Öffentliche Meldungen der letzten Auflösung, für Anzeige und Erzähler. */
 export function newsLines(v: View) {
@@ -44,8 +46,6 @@ export function Dots() {
   );
 }
 
-const DAY_PHASES = ["resolution", "dayDiscussion", "dayVote", "mayorElection"];
-
 /** Sagt jeder Person in jeder Phase, was gerade zu tun ist. */
 export function TurnStatus({
   v,
@@ -64,6 +64,8 @@ export function TurnStatus({
 }) {
   const pub = v.public;
   const alive = !!v.private?.alive;
+  // Tischgerät oder Spielleitung: keine eigene Rolle.
+  const watcher = !v.self.playerId;
   const myTurn = !!v.task && !v.ownAction?.confirmed;
   const done = !!v.ownAction?.confirmed;
   const paused = !!pub.clock?.paused;
@@ -134,13 +136,17 @@ export function TurnStatus({
           </>
         ) : (
           <p>
-            {!alive
-              ? "Du bist ausgeschieden und schaust nur noch zu"
-              : pub.settings.mode === "moderated"
-                ? "Die Spielleitung führt durch die Nacht"
-                : done || v.phaseReady
-                  ? "Warten, bis das Dorf weiterschläft"
-                  : "Die Nacht läuft"}
+            {watcher
+              ? v.self.moderator
+                ? "Du führst durch die Nacht"
+                : "Die Nacht läuft. Das Tischgerät wacht über das Dorf"
+              : !alive
+                ? "Du bist ausgeschieden und schaust nur noch zu"
+                : pub.settings.mode === "moderated"
+                  ? "Die Spielleitung führt durch die Nacht"
+                  : done || v.phaseReady
+                    ? "Warten, bis das Dorf weiterschläft"
+                    : "Die Nacht läuft"}
             <Dots />
           </p>
         )}
@@ -230,72 +236,155 @@ export const narratorEnabled = () =>
   localStorage.getItem(NARRATOR_KEY) === "on";
 export function setNarrator(on: boolean) {
   localStorage.setItem(NARRATOR_KEY, on ? "on" : "off");
+  stopSpeaking();
+  // Der Klick schaltet die Sprachausgabe frei, besonders auf dem iPhone.
   if (on) speak("Der Erzähler ist bereit.");
-  else if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
-export function speak(text: string) {
-  if (!("speechSynthesis" in window)) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "de-DE";
-  u.rate = 0.95;
-  speechSynthesis.speak(u);
-}
-function vibrate(pattern: number | number[]) {
-  try {
-    if ("vibrate" in navigator) navigator.vibrate(pattern);
-  } catch {
-    /* nicht unterstützt */
+
+const PLURAL: NightStep[] = ["werewolf", "lovers", "sisters"];
+const sleepLine = (step: NightStep) =>
+  `${nightNames[step]} ${PLURAL.includes(step) ? "schlafen" : "schläft"} wieder ein.`;
+const RESULT: Record<string, string> = {
+  village: "Das Dorf gewinnt!",
+  wolves: "Die Wölfe gewinnen!",
+  lovers: "Das Liebespaar gewinnt!",
+  white: "Der Weiße Werwolf gewinnt allein!",
+  jester: "Der Jester gewinnt!",
+  draw: "Niemand gewinnt.",
+  aborted: "Die Partie wurde beendet.",
+};
+type Seen = { phaseId: string | null; phase: string; step: NightStep | null };
+
+/** Was der Erzähler beim Wechsel von einer Phase zur nächsten sagt. Nur Öffentliches. */
+export function narration(prev: Seen, v: View): string[] {
+  const pub = v.public,
+    lines: string[] = [];
+  const news = () => newsLines(v)?.items ?? [];
+  const wasNight = prev.phase === "night" || prev.phase === "nightReview";
+  const discussion = () =>
+    pub.settings.discussionSeconds
+      ? `Ihr habt jetzt ${pub.settings.discussionSeconds / 60} ${pub.settings.discussionSeconds === 60 ? "Minute" : "Minuten"} Zeit zu diskutieren. Wer ist verdächtig?`
+      : "Diskutiert jetzt, wer verdächtig ist. Wenn ihr so weit seid, startet die Abstimmung.";
+  if (prev.phase === "night" && prev.step && pub.step !== prev.step)
+    lines.push(sleepLine(prev.step));
+  switch (pub.phase) {
+    case "deal":
+      lines.push(
+        "Willkommen in Nachtrat. Jeder schaut sich jetzt heimlich seine Rolle an und bestätigt sie auf dem Handy. Lasst euch Zeit.",
+      );
+      break;
+    case "mayorElection":
+      lines.push(
+        prev.phase === "mayorElection"
+          ? "Gleichstand. Stimmt noch einmal ab."
+          : "Bevor die Nacht beginnt, wählt ihr einen Bürgermeister. Stimmt auf euren Handys ab.",
+      );
+      break;
+    case "night":
+      if (!wasNight) {
+        if (["dayVote", "resolution", "mayorDecision"].includes(prev.phase))
+          lines.push(...news());
+        lines.push("Die Nacht bricht herein. Das ganze Dorf schläft ein.");
+      }
+      if (pub.call) lines.push(pub.call);
+      break;
+    case "nightIntro":
+      if (["dayVote", "resolution", "mayorDecision"].includes(prev.phase))
+        lines.push(...news());
+      break;
+    case "dayVote":
+      lines.push(
+        prev.phase === "dayVote"
+          ? "Gleichstand. Es gibt eine Stichwahl zwischen den Führenden. Stimmt noch einmal ab."
+          : "Die Diskussion ist vorbei. Stimmt jetzt geheim auf euren Handys ab.",
+      );
+      break;
+    case "mayorDecision":
+      lines.push("Gleichstand. Der Bürgermeister entscheidet.");
+      break;
+    case "succession":
+      if (wasNight) lines.push("Es wird Tag. Das Dorf erwacht.", ...news());
+      lines.push(
+        "Der Bürgermeister ist ausgeschieden und bestimmt einen Nachfolger.",
+      );
+      break;
+    case "resolution":
+      if (wasNight) lines.push("Es wird Tag. Das Dorf erwacht.");
+      lines.push("Ein Jäger ist gestorben und darf noch jemanden mitnehmen.");
+      break;
+    case "dayDiscussion":
+      if (wasNight) lines.push("Es wird Tag. Das Dorf erwacht.", ...news());
+      else if (prev.phase === "resolution") lines.push(...news());
+      lines.push(discussion());
+      break;
+    case "gameOver":
+      if (pub.result)
+        lines.push(
+          "Die Partie ist vorbei.",
+          RESULT[pub.result.kind],
+          pub.result.reason,
+        );
+      break;
   }
+  return lines;
 }
 
 /**
- * Vibration und Erzähler bei jedem Phasenwechsel. Alle Handys reagieren
- * gleich, damit niemand an der eigenen Vibration erkennt, wer gerade dran ist.
+ * Erzähler und Seitenführung bei jedem Phasenwechsel: Die Seite springt zum
+ * Status, und auf dem Erzählgerät wird die neue Phase angesagt.
  */
-export function useCues(v: View | null, narrator: boolean) {
-  const last = useRef<{ phaseId: string | null; phase: string } | null>(null);
+export function useNarrator(v: View | null, on: boolean) {
+  const last = useRef<Seen | null>(null);
+  const warned = useRef("");
+  useEffect(() => {
+    void keepScreenOn(on);
+    const visible = () => {
+      if (on && document.visibilityState === "visible") void keepScreenOn(true);
+    };
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      document.removeEventListener("visibilitychange", visible);
+      void keepScreenOn(false);
+    };
+  }, [on]);
   useEffect(() => {
     if (!v) return;
     const pub = v.public;
     const prev = last.current;
-    last.current = { phaseId: pub.phaseId, phase: pub.phase };
+    last.current = { phaseId: pub.phaseId, phase: pub.phase, step: pub.step };
     // Beim ersten Laden oder Wiederverbinden nichts nachholen.
     if (!prev || prev.phaseId === pub.phaseId || !pub.phaseId) return;
-    // Neuer Schritt: Den Status oben zeigen, egal wo man gerade war.
     document
       .getElementById("turn-status")
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    const lines: string[] = [];
-    const wasNight = prev.phase === "night";
-    if (pub.phase === "night") {
-      vibrate(150);
-      if (!wasNight) {
-        const decided = newsLines(v);
-        if (decided && !decided.night) lines.push(...decided.items);
-        lines.push("Die Nacht beginnt. Alle schließen die Augen.");
+    if (!on) return;
+    const lines = narration(prev, v);
+    if (!lines.length) return;
+    stopSpeaking();
+    lines.forEach(speak);
+  }, [v, on]);
+  // Diskussionszeit: eine Minute vorher und am Ende ansagen.
+  const phaseId = v?.public.phaseId,
+    deadline =
+      v?.public.phase === "dayDiscussion" && !v.public.clock?.paused
+        ? v.public.clock?.deadlineAt
+        : null,
+    serverNow = v?.serverNow;
+  useEffect(() => {
+    if (!on || !deadline || !serverNow) return;
+    const offset = serverNow - Date.now();
+    const id = setInterval(() => {
+      const left = deadline - (Date.now() + offset);
+      if (left <= 60000 && left > 55000 && warned.current !== phaseId + "60") {
+        warned.current = phaseId + "60";
+        speak("Noch eine Minute.");
       }
-      if (pub.call) lines.push(pub.call);
-    } else if (wasNight && DAY_PHASES.includes(pub.phase)) {
-      vibrate([90, 70, 90]);
-      lines.push("Das Dorf erwacht.");
-      lines.push(...(newsLines(v)?.items ?? []));
-    } else if (pub.phase === "dayVote") {
-      vibrate(150);
-      lines.push(
-        prev.phase === "dayVote"
-          ? "Stichwahl. Stimmt noch einmal ab."
-          : "Die Abstimmung beginnt. Stimmt jetzt auf euren Handys ab.",
-      );
-    } else if (pub.phase === "mayorElection") {
-      vibrate(150);
-      lines.push("Wählt euren Bürgermeister.");
-    } else if (pub.phase === "gameOver" && pub.result) {
-      vibrate([90, 70, 90, 70, 90]);
-      lines.push("Die Partie ist vorbei.", pub.result.reason);
-    }
-    if (narrator && lines.length) {
-      if ("speechSynthesis" in window) speechSynthesis.cancel();
-      lines.forEach(speak);
-    }
-  }, [v, narrator]);
+      if (left <= 0 && warned.current !== phaseId + "0") {
+        warned.current = phaseId + "0";
+        speak("Die Zeit ist um. Startet jetzt die Abstimmung.");
+      }
+    }, 1000);
+    return () => clearInterval(id);
+    // serverNow ändert sich bei jedem Abruf; die Frist bleibt gleich.
+  }, [on, deadline, phaseId]);
 }

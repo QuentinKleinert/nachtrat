@@ -45,8 +45,11 @@ export function Lobby({
       disposed = true;
     };
   }, [link]);
-  const ready = pub.members.find((x) => x.id === v.self.id)?.ready;
-  const n = pub.members.filter((x) => x.id !== pub.moderatorId).length;
+  const me = pub.members.find((x) => x.id === v.self.id);
+  const ready = me?.ready;
+  const n = pub.members.filter(
+    (x) => x.id !== pub.moderatorId && !x.spectator,
+  ).length;
   return (
     <div className="room-grid">
       <section className="panel lobby-members">
@@ -76,9 +79,11 @@ export function Lobby({
                 <span className="small muted">
                   {m.id === pub.moderatorId
                     ? "Spielleitung · spielt nicht mit"
-                    : m.id === pub.hostId
-                      ? "Organisation · spielt mit"
-                      : "Mitspieler"}
+                    : m.spectator
+                      ? `Tischgerät · spielt nicht mit${m.id === pub.hostId ? " · Organisation" : ""}`
+                      : m.id === pub.hostId
+                        ? "Organisation · spielt mit"
+                        : "Mitspieler"}
                   {m.id === pub.deputyId ? " · Vertretung" : ""}
                 </span>
               </div>
@@ -117,14 +122,21 @@ export function Lobby({
             </li>
           ))}
         </ol>
-        <button
-          className={ready ? "secondary full" : "primary full"}
-          disabled={busy}
-          onClick={() => void send("READY", { ready: !ready })}
-        >
-          <Check size={18} />
-          {ready ? "Ich bin bereit · zurücknehmen" : "Ich bin bereit"}
-        </button>
+        {me?.spectator ? (
+          <p className="small muted">
+            Dieses Tischgerät spielt nicht mit. Es leitet den Raum und erzählt
+            laut, sobald der Erzähler eingeschaltet ist.
+          </p>
+        ) : (
+          <button
+            className={ready ? "secondary full" : "primary full"}
+            disabled={busy}
+            onClick={() => void send("READY", { ready: !ready })}
+          >
+            <Check size={18} />
+            {ready ? "Ich bin bereit · zurücknehmen" : "Ich bin bereit"}
+          </button>
+        )}
       </section>
       <aside className="stack">
         <section className="panel invite-panel">

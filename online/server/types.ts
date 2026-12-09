@@ -25,6 +25,8 @@ export interface Member {
   sessionVersion: number;
   recoveryHash: string | null;
   playerId: string | null;
+  /** Tischgerät: leitet und erzählt, spielt aber nicht mit. */
+  spectator?: boolean;
 }
 export interface Choice {
   target?: string | null;

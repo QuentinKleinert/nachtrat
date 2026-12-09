@@ -14,6 +14,7 @@ import {
 } from "../game/rules";
 import { roleInfo, nightNames, calls } from "../content/roles";
 import { Dialog, Eyebrow, RoleIcon } from "./common";
+import { speak as say, stopSpeaking } from "./voice";
 import type { ShowPrivate } from "./ModeratorScreen";
 export function TargetPicker({
   players,
@@ -137,12 +138,8 @@ export function NightStepPanel({
   };
   const pair = s.lovers?.map((id) => pName(id)).join(" & ");
   function speak() {
-    if ("speechSynthesis" in window) {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(calls[step]);
-      u.lang = "de-DE";
-      speechSynthesis.speak(u);
-    }
+    stopSpeaking();
+    say(calls[step]);
   }
   // Auf Wunsch liest das Gerät jeden neuen Nachtaufruf von selbst vor.
   useEffect(() => {

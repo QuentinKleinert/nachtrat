@@ -1086,3 +1086,21 @@ details[open] > summary::before {
     opacity: 1;
   }
 }
+.game-grid.watcher {
+  grid-template-columns: 1fr;
+}
+.game-grid.watcher > .stack:first-child:empty {
+  display: none;
+}
+.table-device {
+  flex-direction: row !important;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 4px 0 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.table-device input {
+  margin-top: 2px;
+}
