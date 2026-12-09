@@ -1,0 +1,145 @@
+export const ROLES = [
+  "werewolf",
+  "villager",
+  "seer",
+  "witch",
+  "hunter",
+  "cupid",
+  "thief",
+  "bodyguard",
+  "jester",
+] as const;
+export type Role = (typeof ROLES)[number];
+export type SpecialRole = Exclude<Role, "werewolf" | "villager">;
+export type Team = "village" | "wolves" | "jester" | "lovers";
+export type Cause =
+  | "wolf_attack"
+  | "witch_poison"
+  | "day_vote"
+  | "hunter_shot"
+  | "heartbreak"
+  | "moderator_correction";
+export type Phase =
+  | "deal"
+  | "mayorElection"
+  | "nightIntro"
+  | "night"
+  | "nightReview"
+  | "resolution"
+  | "dayDiscussion"
+  | "dayVote"
+  | "mayorDecision"
+  | "succession"
+  | "gameOver";
+export type NightStep =
+  "thief" | "cupid" | "lovers" | "seer" | "bodyguard" | "werewolf" | "witch";
+export interface Config {
+  names: string[];
+  moderator: string;
+  wolfCount: number;
+  specialRoles: SpecialRole[];
+  omitOneSpecial: boolean;
+  seerMode: "exact" | "binary";
+  cupidMode: "mixed" | "linked";
+  revealRoleOnDeath: boolean;
+  mayorEnabled: boolean;
+  discussionSeconds: number;
+  moderatorPin: string;
+}
+export interface Player {
+  id: string;
+  name: string;
+  seat: number;
+  initialRole: Role;
+  role: Role;
+  alive: boolean;
+  deathRecord: null | { causes: Cause[]; phaseId: string };
+}
+export interface NightDraft {
+  wolfTarget: string | null;
+  guardTarget: string | null;
+  seerTarget: string | null;
+  heal: boolean;
+  poisonTarget: string | null;
+}
+export interface VoteState {
+  kind: "mayor" | "day";
+  runoff: boolean;
+  candidates: string[];
+  ballots: Record<string, string | null>;
+  counts: Record<string, number>;
+  leaders: string[];
+  returnPhase: "nightIntro" | "dayDiscussion";
+}
+export interface Resolution {
+  source: "night" | "day" | "correction";
+  deaths: string[];
+  hunters: string[];
+  announced: boolean;
+  jesterWinner: string | null;
+  returnPhase: "dayDiscussion" | "nightIntro";
+}
+export interface Result {
+  kind: "village" | "wolves" | "lovers" | "jester" | "draw" | "aborted";
+  winners: string[];
+  reason: string;
+}
+export interface GameCore {
+  schemaVersion: 1;
+  gameId: string;
+  revision: number;
+  savedAt: string;
+  config: Config;
+  players: Player[];
+  omittedRole: SpecialRole | null;
+  reserveCards: Role[];
+  thiefChoice: Role | null;
+  dealIndex: number;
+  phase: Phase;
+  round: number;
+  nightStep: NightStep | null;
+  nightDraft: NightDraft;
+  potions: { heal: boolean; poison: boolean };
+  guardPreviousTarget: string | null;
+  lovers: [string, string] | null;
+  mayorId: string | null;
+  deadMayorId: string | null;
+  vote: VoteState | null;
+  lastVote: { name: string; count: number }[];
+  resolution: Resolution | null;
+  hunterUsed: string[];
+  eventLog: { text: string; round: number }[];
+  processedActionIds: string[];
+  timer: { remaining: number; endsAt: number | null };
+  result: Result | null;
+}
+export interface GameState extends GameCore {
+  undoHistory: GameCore[];
+}
+export type Action =
+  | { type: "ACK_ROLE" }
+  | { type: "BEGIN_NIGHT" }
+  | {
+      type: "NIGHT_ACTION";
+      step: NightStep;
+      target?: string | null;
+      secondTarget?: string | null;
+      reserveIndex?: number | null;
+      heal?: boolean;
+      poisonTarget?: string | null;
+    }
+  | { type: "CONFIRM_NIGHT" }
+  | { type: "ANNOUNCE" }
+  | { type: "HUNTER"; target: string | null }
+  | { type: "FINISH_RESOLUTION" }
+  | { type: "START_VOTE" }
+  | { type: "ELECT_MAYOR" }
+  | { type: "SUBMIT_VOTES"; ballots: Record<string, string | null> }
+  | { type: "MAYOR_DECISION"; target: string | null }
+  | { type: "SUCCESSOR"; target: string | null }
+  | { type: "TIMER"; operation: "start" | "pause" | "add" | "end"; now: number }
+  | { type: "CORRECT"; target: string; reason: string }
+  | { type: "ABORT"; reason: string }
+  | { type: "UNDO" };
+export type Command = Action & { actionId: string; revision: number };
+export type Random = (maxExclusive: number) => number;

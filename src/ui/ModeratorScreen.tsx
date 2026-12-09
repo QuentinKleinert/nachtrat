@@ -1,0 +1,934 @@
+import { useState } from "react";
+import {
+  Moon,
+  Sun,
+  Eye,
+  Undo2,
+  Menu,
+  Crown,
+  Check,
+  ArrowRight,
+  LockKeyhole,
+  Download,
+  Trash2,
+  Flag,
+  RefreshCw,
+  Play,
+  Pause,
+  Plus,
+  Square,
+  Heart,
+  VolumeX,
+  ShieldCheck,
+} from "lucide-react";
+import type { Action, GameState, Player } from "../game/types";
+import { alive, getLegalTargets, teamOf } from "../game/rules";
+import { roleInfo, nightNames } from "../content/roles";
+import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
+import { NightStepPanel, TargetPicker } from "./NightStep";
+import { TimerDisplay } from "./PublicScreen";
+import { downloadFile } from "../storage/store";
+export type ShowPrivate = (data: {
+  title: string;
+  text: string;
+  after?: () => void;
+}) => void;
+export function ModeratorScreen({
+  s,
+  send,
+  onPublic,
+  onHome,
+  onDelete,
+  showPrivate,
+}: {
+  s: GameState;
+  send: (a: Action) => boolean;
+  onPublic: () => void;
+  onHome: () => void;
+  onDelete: () => void;
+  showPrivate: ShowPrivate;
+}) {
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    text: string;
+    action: Action;
+  } | null>(null);
+  const [correction, setCorrection] = useState(false);
+  const [target, setTarget] = useState("");
+  const [reason, setReason] = useState("");
+  const [abort, setAbort] = useState(false);
+  const name = (id: string | null) =>
+    s.players.find((p) => p.id === id)?.name ?? "Niemand";
+  const ask = (title: string, text: string, action: Action) =>
+    setConfirm({ title, text, action });
+  const phaseLabel =
+    s.phase === "night"
+      ? nightNames[s.nightStep!]
+      : {
+          deal: "Verteilung",
+          mayorElection: "Bürgermeisterwahl",
+          nightIntro: "Die Nacht beginnt",
+          nightReview: "Nacht auswerten",
+          resolution: "Todesfolgen",
+          dayDiscussion: "Diskussion",
+          dayVote: "Abstimmung",
+          mayorDecision: "Stichentscheid",
+          succession: "Nachfolge",
+          gameOver: "Spielende",
+        }[s.phase];
+  return (
+    <div className="game-shell">
+      <header className="topbar">
+        <Brand />
+        <div className="top-actions">
+          <span className="saved">
+            <ShieldCheck size={13} /> Lokal gespeichert
+          </span>
+          <button className="secondary" onClick={onPublic}>
+            <Eye size={16} />
+            Öffentliche Ansicht
+          </button>
+          <button
+            className="icon-button"
+            aria-label="Moderator-Menü"
+            onClick={() => setMenu(true)}
+          >
+            <Menu size={21} />
+          </button>
+        </div>
+      </header>
+      <div className="game-layout">
+        <aside className="roster">
+          <div className="roster-heading">
+            <Eyebrow>Dein Dorf</Eyebrow>
+            <span>
+              {alive(s).length}/{s.players.length} leben
+            </span>
+          </div>
+          <p className="private-roster">
+            <LockKeyhole size={12} />
+            Private Moderatoransicht
+          </p>
+          <div className="roster-list">
+            {s.players.map((p) => (
+              <div
+                className={`roster-person ${p.alive ? "" : "dead"}`}
+                key={p.id}
+              >
+                <span
+                  className={`avatar ${p.role === "werewolf" ? "wolf" : ""}`}
+                >
+                  <RoleIcon role={p.role} size={19} />
+                </span>
+                <div>
+                  <strong>
+                    {p.name}
+                    {s.mayorId === p.id && <Crown size={13} />}{" "}
+                    {s.lovers?.includes(p.id) && <Heart size={12} />}
+                  </strong>
+                  <span>
+                    {roleInfo[p.role].name}
+                    {!p.alive ? " · ausgeschieden" : ""}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="roster-bottom">
+            <span>
+              Heiltrank <b>{s.potions.heal ? "bereit" : "verbraucht"}</b>
+            </span>
+            <span>
+              Gifttrank <b>{s.potions.poison ? "bereit" : "verbraucht"}</b>
+            </span>
+            <span>
+              Ausgelassen{" "}
+              <b>
+                {s.omittedRole ? roleInfo[s.omittedRole].name : "keine Rolle"}
+              </b>
+            </span>
+          </div>
+        </aside>
+        <main
+          className="game-main"
+          key={`${s.phase}-${s.nightStep}-${s.vote?.runoff}-${s.resolution?.hunters[0] ?? ""}`}
+        >
+          {s.phase === "night" && (
+            <NightStepPanel s={s} send={send} showPrivate={showPrivate} />
+          )}
+          {s.phase === "nightIntro" && (
+            <>
+              <Eyebrow>Bereit für Nacht {s.round + 1}</Eyebrow>
+              <span className="phase-icon">
+                <Moon size={36} />
+              </span>
+              <h1>Alle schließen die Augen.</h1>
+              <p className="lead">
+                Das Dorf wird still. Du führst die Runde Schritt für Schritt
+                durch die Nacht.
+              </p>
+              <section className="action-panel">
+                <h2>Bevor die Nacht beginnt</h2>
+                <p>
+                  Alle kennen ihre Rolle. Die öffentlichen Hausregeln stehen
+                  fest. Lege das Gerät so hin, dass nur du die privaten
+                  Entscheidungen siehst.
+                </p>
+                <div className="chips">
+                  <span>
+                    {s.config.seerMode === "exact"
+                      ? "Seherin: genaue Rolle"
+                      : "Seherin: Werwolf / kein Werwolf"}
+                  </span>
+                  <span>
+                    {s.config.revealRoleOnDeath
+                      ? "Rollen beim Tod offen"
+                      : "Rollen beim Tod verdeckt"}
+                  </span>
+                  <span>
+                    {s.config.cupidMode === "mixed"
+                      ? "Gemischtes Paar-Team"
+                      : "Paar nur verbunden"}
+                  </span>
+                </div>
+                {s.config.mayorEnabled && !s.mayorId && (
+                  <button
+                    className="secondary"
+                    onClick={() => send({ type: "ELECT_MAYOR" })}
+                  >
+                    <Crown size={17} />
+                    Bürgermeister erneut wählen
+                  </button>
+                )}
+                <div className="action-footer">
+                  <p className="small muted">
+                    Aufrufe enthalten keine geheimen Namen.
+                  </p>
+                  <button
+                    className="primary"
+                    onClick={() => send({ type: "BEGIN_NIGHT" })}
+                  >
+                    Nacht {s.round + 1} beginnen
+                    <ArrowRight size={18} />
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+          {s.phase === "nightReview" && (
+            <>
+              <Eyebrow>Nacht {s.round} · Private Prüfung</Eyebrow>
+              <h1>Bevor das Dorf erwacht.</h1>
+              <p className="lead">
+                Prüfe die gesammelten Entscheidungen. Noch ist niemand
+                ausgeschieden.
+              </p>
+              <section className="action-panel">
+                <div className="review-grid">
+                  <div>
+                    <span>Wolfsangriff</span>
+                    <strong>{name(s.nightDraft.wolfTarget)}</strong>
+                  </div>
+                  <div>
+                    <span>Leibwächterschutz</span>
+                    <strong>{name(s.nightDraft.guardTarget)}</strong>
+                  </div>
+                  <div>
+                    <span>Heiltrank</span>
+                    <strong>
+                      {s.nightDraft.heal ? "Eingesetzt" : "Nicht eingesetzt"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>Gifttrank</span>
+                    <strong>{name(s.nightDraft.poisonTarget)}</strong>
+                  </div>
+                </div>
+                <p className="small muted">
+                  Für eine Korrektur mit „Rückgängig“ bis zum betreffenden
+                  Schritt zurückgehen. Spätere Entscheidungen werden dabei
+                  vollständig verworfen.
+                </p>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    ask(
+                      "Morgen verbindlich auswerten?",
+                      "Angriff, Schutz, Heilung und Gift werden jetzt gemeinsam aufgelöst. Die öffentliche Ansicht nennt nur die ausgeschiedenen Personen.",
+                      { type: "CONFIRM_NIGHT" },
+                    )
+                  }
+                >
+                  Morgen auswerten
+                  <Sun size={18} />
+                </button>
+              </section>
+            </>
+          )}
+          {s.phase === "resolution" && (
+            <>
+              <Eyebrow>
+                {s.resolution!.source === "night"
+                  ? "Das Dorf erwacht"
+                  : "Die Entscheidung steht"}
+              </Eyebrow>
+              <h1>
+                {!s.resolution!.announced
+                  ? "Ein neuer Morgen."
+                  : s.resolution!.hunters.length
+                    ? "Ein letzter Schuss."
+                    : "Alle Folgen sind geklärt."}
+              </h1>
+              <section className="action-panel">
+                {!s.resolution!.announced ? (
+                  <>
+                    <h2>Öffentliche Ansage</h2>
+                    <p className="lead">
+                      {s.resolution!.deaths.length
+                        ? s
+                            .resolution!.deaths.map((id) => {
+                              const p = s.players.find((x) => x.id === id)!;
+                              return `${p.name}${s.config.revealRoleOnDeath ? ` (${roleInfo[p.role].name})` : ""}`;
+                            })
+                            .join(", ")
+                        : "Niemand ist ausgeschieden."}
+                    </p>
+                    <p className="small muted">
+                      Keine Todesursachen, verbrauchten Tränke oder Beziehungen
+                      ansagen.
+                    </p>
+                    <div className="button-row">
+                      <button className="secondary" onClick={onPublic}>
+                        <Eye size={16} />
+                        Öffentlich zeigen
+                      </button>
+                      <button
+                        className="primary"
+                        onClick={() => send({ type: "ANNOUNCE" })}
+                      >
+                        Ansage erfolgt
+                        <Check size={18} />
+                      </button>
+                    </div>
+                  </>
+                ) : s.resolution!.hunters.length ? (
+                  <HunterChoice s={s} send={send} />
+                ) : (
+                  <>
+                    <p>
+                      Es stehen keine weiteren Jägerschüsse oder Liebesfolgen
+                      aus. Jetzt wird der Sieg geprüft.
+                    </p>
+                    <button
+                      className="primary"
+                      onClick={() => send({ type: "FINISH_RESOLUTION" })}
+                    >
+                      Auflösung abschließen
+                      <ArrowRight size={18} />
+                    </button>
+                  </>
+                )}
+              </section>
+            </>
+          )}
+          {s.phase === "dayDiscussion" && (
+            <>
+              <Eyebrow>Tag {s.round} · Der Dorfrat</Eyebrow>
+              <span className="phase-icon">
+                <Sun size={35} />
+              </span>
+              <h1>Die Wahrheit sitzt mit am Tisch.</h1>
+              <p className="lead">
+                {s.mayorId
+                  ? `${name(s.mayorId)} führt als Bürgermeister durch das Gespräch.`
+                  : "Lasst alle zu Wort kommen. Eine gute Frage verändert alles."}
+              </p>
+              <section className="action-panel discussion">
+                <TimerDisplay timer={s.timer} />
+                <div className="timer-actions">
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      send({
+                        type: "TIMER",
+                        operation: s.timer.endsAt === null ? "start" : "pause",
+                        now: Date.now(),
+                      })
+                    }
+                  >
+                    {s.timer.endsAt === null ? (
+                      <Play size={16} />
+                    ) : (
+                      <Pause size={16} />
+                    )}{" "}
+                    {s.timer.endsAt === null ? "Start / Fortsetzen" : "Pause"}
+                  </button>
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      send({ type: "TIMER", operation: "add", now: Date.now() })
+                    }
+                  >
+                    <Plus size={16} />1 Minute
+                  </button>
+                  <button
+                    className="text-button"
+                    onClick={() =>
+                      send({ type: "TIMER", operation: "end", now: Date.now() })
+                    }
+                  >
+                    <Square size={14} />
+                    Timer beenden
+                  </button>
+                </div>
+                <p className="small muted">
+                  Der Timer löst keine Abstimmung und keinen Tod aus.
+                </p>
+                <div className="action-footer">
+                  <span>{alive(s).length} Stimmen im Dorf</span>
+                  <button
+                    className="primary"
+                    onClick={() => send({ type: "START_VOTE" })}
+                  >
+                    Zur Abstimmung
+                    <ArrowRight size={18} />
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+          {(s.phase === "dayVote" || s.phase === "mayorElection") && (
+            <VotePanel s={s} send={send} />
+          )}
+          {s.phase === "mayorDecision" && (
+            <ChoicePanel
+              title="Eine Stimme entscheidet."
+              eyebrow="Gleichstand · Bürgermeister"
+              description={`${name(s.mayorId)} darf einen zulässigen führenden Kandidaten bestimmen oder verzichten. Bei Verzicht folgt ${s.vote!.runoff ? "kein Tagesopfer" : "eine Stichwahl"}.`}
+              players={getLegalTargets(
+                s,
+                "mayorDecision",
+                s.mayorId!,
+                s.vote!.leaders,
+              )}
+              noneLabel="Auf Stichentscheid verzichten"
+              onSubmit={(target) => send({ type: "MAYOR_DECISION", target })}
+            />
+          )}
+          {s.phase === "succession" && (
+            <ChoicePanel
+              title="Das Amt wird weitergegeben."
+              eyebrow="Bürgermeister-Nachfolge"
+              description={`${name(s.deadMayorId)} bestimmt einen lebenden Nachfolger. Bei Verzicht bleibt das Amt vakant.`}
+              players={alive(s)}
+              noneLabel="Amt vakant lassen"
+              onSubmit={(target) => send({ type: "SUCCESSOR", target })}
+            />
+          )}
+        </main>
+        <aside className="phase-rail">
+          <Eyebrow>Die Geschichte</Eyebrow>
+          {["Rollen vergeben", "Die Nacht", "Das Erwachen", "Der Dorfrat"].map(
+            (text, i) => (
+              <div
+                className={
+                  (i === 1 && s.phase.startsWith("night")) ||
+                  (i === 2 && s.phase === "resolution") ||
+                  (i === 3 &&
+                    ["dayDiscussion", "dayVote", "mayorDecision"].includes(
+                      s.phase,
+                    ))
+                    ? "active"
+                    : ""
+                }
+                key={text}
+              >
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                {text}
+              </div>
+            ),
+          )}
+          <div className="rail-note">
+            <Moon size={24} />
+            <p>
+              Vertraue deinem Gefühl.
+              <br />
+              Aber nicht jedem Gesicht.
+            </p>
+          </div>
+        </aside>
+      </div>
+      <footer className="game-footer">
+        <span>
+          {phaseLabel} · Runde {s.round || 1}
+        </span>
+        <button
+          className="text-button"
+          disabled={!s.undoHistory.length}
+          onClick={() =>
+            ask(
+              "Letzte Entscheidung rückgängig?",
+              "Der vorherige Zustand wird vollständig wiederhergestellt. Die Anzeige wird korrigiert; bereits erfahrene Informationen bleiben bekannt.",
+              { type: "UNDO" },
+            )
+          }
+        >
+          <Undo2 size={16} />
+          Rückgängig
+        </button>
+      </footer>
+      {confirm && (
+        <Dialog title={confirm.title} onClose={() => setConfirm(null)}>
+          <p>{confirm.text}</p>
+          <button
+            className="primary"
+            onClick={() => {
+              if (send(confirm.action)) setConfirm(null);
+            }}
+          >
+            Verbindlich bestätigen
+          </button>
+        </Dialog>
+      )}
+      {menu && (
+        <Dialog title="Moderator-Menü" onClose={() => setMenu(false)}>
+          <div className="menu-list">
+            <button
+              onClick={() => {
+                downloadFile(
+                  JSON.stringify(s, null, 2),
+                  "nachtrat-privater-spielstand.json",
+                );
+              }}
+            >
+              <Download size={18} />
+              Privaten Spielstand exportieren
+            </button>
+            <p className="small warning">
+              Der Export enthält alle Rollen, Beziehungen und den lokalen PIN.
+              Nur privat aufbewahren.
+            </p>
+            <button
+              onClick={() => {
+                setMenu(false);
+                onHome();
+              }}
+            >
+              <RefreshCw size={18} />
+              Zur Startseite · Spielstand behalten
+            </button>
+            <button
+              disabled={!["dayDiscussion", "nightIntro"].includes(s.phase)}
+              onClick={() => {
+                setMenu(false);
+                setCorrection(true);
+              }}
+            >
+              <ShieldCheck size={18} />
+              Zustand korrigieren
+            </button>
+            <p className="small muted">
+              Korrekturen sind an sicheren Phasengrenzen vor der Nacht und in
+              der Diskussion möglich.
+            </p>
+            <button
+              onClick={() => {
+                setMenu(false);
+                setAbort(true);
+              }}
+            >
+              <Flag size={18} />
+              Partie manuell abbrechen
+            </button>
+            <button
+              onClick={() => {
+                if ("speechSynthesis" in window) speechSynthesis.cancel();
+              }}
+            >
+              <VolumeX size={18} />
+              Vorleseton stoppen
+            </button>
+            <button
+              className="danger-text"
+              onClick={() => {
+                setMenu(false);
+                onDelete();
+              }}
+            >
+              <Trash2 size={18} />
+              Lokale Daten löschen
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {(correction || abort) && (
+        <Dialog
+          title={abort ? "Partie abbrechen" : "Zustand korrigieren"}
+          onClose={() => {
+            setCorrection(false);
+            setAbort(false);
+          }}
+        >
+          {correction && (
+            <TargetPicker
+              players={alive(s)}
+              value={target}
+              onChange={setTarget}
+              label="Person entfernen"
+              allowNone={false}
+            />
+          )}
+          <label>
+            Begründung
+            <textarea
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={3}
+            />
+          </label>
+          <p className="warning">
+            {abort
+              ? "Dies ist ein manueller Abbruch, kein automatisch ermittelter Sieg."
+              : "Liebestod und Jägerschuss folgen normal. Ein Jester gewinnt durch diese Korrektur nicht."}
+          </p>
+          <button
+            className="danger"
+            disabled={!reason.trim() || (correction && !target)}
+            onClick={() => {
+              if (
+                send(
+                  abort
+                    ? { type: "ABORT", reason }
+                    : { type: "CORRECT", reason, target },
+                )
+              ) {
+                setCorrection(false);
+                setAbort(false);
+              }
+            }}
+          >
+            Verbindlich bestätigen
+          </button>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+function HunterChoice({
+  s,
+  send,
+}: {
+  s: GameState;
+  send: (a: Action) => boolean;
+}) {
+  const id = s.resolution!.hunters[0];
+  return (
+    <ChoicePanel
+      title={`${s.players.find((p) => p.id === id)!.name} entscheidet.`}
+      description="Der Jäger darf einmal auf eine noch lebende Person schießen oder verzichten. Danach werden weitere Todesfolgen aufgelöst."
+      players={getLegalTargets(s, "hunter", id)}
+      noneLabel="Auf den Schuss verzichten"
+      onSubmit={(target) => send({ type: "HUNTER", target })}
+    />
+  );
+}
+function ChoicePanel({
+  title,
+  eyebrow,
+  description,
+  players,
+  noneLabel,
+  onSubmit,
+}: {
+  title: string;
+  eyebrow?: string;
+  description: string;
+  players: Player[];
+  noneLabel: string;
+  onSubmit: (id: string | null) => boolean;
+}) {
+  const [target, setTarget] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <>
+      {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+      <h2>{title}</h2>
+      <p>{description}</p>
+      <TargetPicker
+        players={players}
+        value={target}
+        onChange={setTarget}
+        noneLabel={noneLabel}
+      />
+      <button
+        className="primary"
+        disabled={!target}
+        onClick={() => setConfirm(true)}
+      >
+        Entscheidung prüfen
+        <ArrowRight size={18} />
+      </button>
+      {confirm && (
+        <Dialog
+          title="Entscheidung bestätigen"
+          onClose={() => setConfirm(false)}
+        >
+          <p>
+            {target === "none"
+              ? noneLabel
+              : players.find((p) => p.id === target)?.name}
+          </p>
+          <button
+            className="primary"
+            onClick={() => {
+              if (onSubmit(target === "none" ? null : target))
+                setConfirm(false);
+            }}
+          >
+            Verbindlich bestätigen
+          </button>
+        </Dialog>
+      )}
+    </>
+  );
+}
+function VotePanel({
+  s,
+  send,
+}: {
+  s: GameState;
+  send: (a: Action) => boolean;
+}) {
+  const [ballots, setBallots] = useState<Record<string, string>>({});
+  const [confirm, setConfirm] = useState(false);
+  const v = s.vote!;
+  const mayor = v.kind === "mayor";
+  const complete = alive(s).every((p) => ballots[p.id]);
+  return (
+    <>
+      <Eyebrow>
+        {v.runoff
+          ? "Stichwahl"
+          : mayor
+            ? "Ein Amt für das Dorf"
+            : `Tag ${s.round} · Eine Stimme pro Person`}
+      </Eyebrow>
+      <h1>{mayor ? "Wer führt euren Dorfrat?" : "Das Dorf hat die Wahl."}</h1>
+      <p className="lead">
+        {mayor
+          ? "Jeder hat eine Stimme. Selbstwahl und Partnerwahl sind erlaubt."
+          : "Wählt eine andere lebende Person oder enthaltet euch. Ungültige Stimmen werden privat korrigiert."}
+        {v.runoff
+          ? " In dieser einzigen Stichwahl sind nur die führenden Kandidaten wählbar."
+          : ""}
+      </p>
+      <section className="action-panel">
+        <div className="vote-grid">
+          {alive(s).map((p) => (
+            <label className="vote-row" key={p.id}>
+              <span>
+                <span className="seat">
+                  {String(p.seat + 1).padStart(2, "0")}
+                </span>
+                {p.name}
+              </span>
+              <select
+                aria-label={`Stimme von ${p.name}`}
+                value={ballots[p.id] ?? ""}
+                onChange={(e) =>
+                  setBallots({ ...ballots, [p.id]: e.target.value })
+                }
+              >
+                <option value="">Stimme erfassen …</option>
+                {getLegalTargets(
+                  s,
+                  mayor ? "mayor" : "day",
+                  p.id,
+                  v.candidates,
+                ).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+                <option value="none">Enthaltung</option>
+              </select>
+            </label>
+          ))}
+        </div>
+        <div className="action-footer">
+          <span className="small muted">
+            {Object.keys(ballots).filter((id) => ballots[id]).length} /{" "}
+            {alive(s).length} Stimmen erfasst
+          </span>
+          <button
+            className="primary"
+            disabled={!complete}
+            onClick={() => setConfirm(true)}
+          >
+            Stimmen prüfen
+            <ArrowRight size={18} />
+          </button>
+        </div>
+      </section>
+      {confirm && (
+        <Dialog
+          title="Abstimmung verbindlich auswerten?"
+          onClose={() => setConfirm(false)}
+        >
+          <div className="vote-review">
+            {alive(s).map((p) => (
+              <div key={p.id}>
+                <span>{p.name}</span>
+                <strong>
+                  {ballots[p.id] === "none"
+                    ? "Enthaltung"
+                    : s.players.find((t) => t.id === ballots[p.id])?.name}
+                </strong>
+              </div>
+            ))}
+          </div>
+          <button
+            className="primary"
+            onClick={() => {
+              if (
+                send({
+                  type: "SUBMIT_VOTES",
+                  ballots: Object.fromEntries(
+                    Object.entries(ballots).map(([k, v]) => [
+                      k,
+                      v === "none" ? null : v,
+                    ]),
+                  ),
+                })
+              )
+                setConfirm(false);
+            }}
+          >
+            Verbindlich bestätigen
+          </button>
+        </Dialog>
+      )}
+    </>
+  );
+}
+export function ResultScreen({
+  s,
+  onNew,
+  onHome,
+}: {
+  s: GameState;
+  onNew: () => void;
+  onHome: () => void;
+}) {
+  const r = s.result!;
+  const titles = {
+    village: "Das Dorf sieht den Morgen.",
+    wolves: "Die Nacht gehört den Wölfen.",
+    lovers: "Zwei Herzen. Ein Sieg.",
+    jester: "Der letzte Lacher gehört dir.",
+    draw: "Niemand gewinnt diese Nacht.",
+    aborted: "Diese Geschichte endet hier.",
+  };
+  return (
+    <div className="result-shell">
+      <header className="topbar">
+        <Brand />
+        <button className="text-button" onClick={onHome}>
+          Zur Startseite
+        </button>
+      </header>
+      <main className="result-main">
+        <span className="result-emblem">
+          <Moon size={48} />
+        </span>
+        <Eyebrow>
+          Das letzte Kapitel · {s.round} {s.round === 1 ? "Nacht" : "Nächte"}
+        </Eyebrow>
+        <h1>{titles[r.kind]}</h1>
+        <p className="lead">{r.reason}</p>
+        {r.winners.length > 0 && (
+          <div className="winner-names">
+            {s.players
+              .filter((p) => r.winners.includes(p.id))
+              .map((p) => p.name)
+              .join(" · ")}
+          </div>
+        )}
+        <div className="button-row center">
+          <button className="primary" onClick={onNew}>
+            Neue Partie mit gleichen Namen
+            <ArrowRight size={18} />
+          </button>
+          <button
+            className="secondary"
+            onClick={() =>
+              downloadFile(
+                JSON.stringify(s, null, 2),
+                "nachtrat-ergebnis-privat.json",
+              )
+            }
+          >
+            Partie exportieren
+          </button>
+        </div>
+        <section className="panel result-roles">
+          <h2>Jetzt darf alles ans Licht.</h2>
+          <div className="result-grid">
+            {s.players.map((p) => (
+              <div key={p.id}>
+                <RoleIcon role={p.role} />
+                <div>
+                  <strong>
+                    {p.name}
+                    {s.lovers?.includes(p.id) && <Heart size={14} />}
+                  </strong>
+                  <span>
+                    {roleInfo[p.role].name} ·{" "}
+                    {teamOf(s, p) === "lovers"
+                      ? "Paar-Team"
+                      : roleInfo[p.role].team}
+                  </span>
+                  {p.initialRole !== p.role && (
+                    <small>Als Dieb gestartet</small>
+                  )}
+                </div>
+                {r.winners.includes(p.id) && (
+                  <Crown className="gold" size={20} />
+                )}
+              </div>
+            ))}
+          </div>
+          <p>
+            Ausgelassene Rolle:{" "}
+            {s.omittedRole ? roleInfo[s.omittedRole].name : "keine"}. Reserve:{" "}
+            {s.reserveCards.length
+              ? s.reserveCards.map((r) => roleInfo[r].name).join(", ")
+              : "keine"}
+            .
+          </p>
+          {s.lovers && (
+            <p>
+              Verliebt:{" "}
+              {s.lovers
+                .map((id) => s.players.find((p) => p.id === id)!.name)
+                .join(" & ")}
+              .
+            </p>
+          )}
+          <details>
+            <summary>Der Verlauf eurer Geschichte</summary>
+            <ol>
+              {s.eventLog.map((e, i) => (
+                <li key={i}>
+                  Runde {e.round}: {e.text}
+                </li>
+              ))}
+            </ol>
+          </details>
+        </section>
+      </main>
+    </div>
+  );
+}

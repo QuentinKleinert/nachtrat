@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.vercel/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.env*
+.DS_Store
+
+!**/.env.example
+online/baseline/
+*.zip
+**/supabase/.temp/
+**/supabase/.branches/
+online/test-results/
+online/playwright-report/

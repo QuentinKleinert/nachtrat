@@ -1,0 +1,556 @@
+import { useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Minus,
+  Plus,
+  ChevronUp,
+  ChevronDown,
+  Shuffle,
+  Users,
+  Info,
+} from "lucide-react";
+import type { Config } from "../game/types";
+import { defaultConfig, specials, validateSetup } from "../game/setup";
+import { roleInfo } from "../content/roles";
+import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
+export function SetupWizard({
+  initial,
+  onStart,
+  onCancel,
+}: {
+  initial?: Config;
+  onStart: (c: Config) => void;
+  onCancel: () => void;
+}) {
+  const [c, setC] = useState<Config>(() =>
+    initial ? structuredClone(initial) : defaultConfig(),
+  );
+  const [step, setStep] = useState(0);
+  const [bulk, setBulk] = useState(false);
+  const [bulkText, setBulkText] = useState("");
+  const [suggest, setSuggest] = useState(false);
+  const patch = (p: Partial<Config>) => setC({ ...c, ...p });
+  const validation = validateSetup(c);
+  const count = (n: number) => {
+    if (n < 5 || n > 18) return;
+    const defaults = defaultConfig(n);
+    patch({
+      ...defaults,
+      moderator: c.moderator,
+      moderatorPin: c.moderatorPin,
+      names: Array.from({ length: n }, (_, i) => c.names[i] ?? ""),
+    });
+  };
+  const nameErrors = validation.errors.filter((x) => x.includes("Name"));
+  const steps = [
+    "Eure Runde",
+    "Die Namen",
+    "Die Rollen",
+    "Hausregeln",
+    "Bereit machen",
+  ];
+  function next() {
+    if (step === 1 && nameErrors.length) return;
+    setStep(step + 1);
+  }
+  return (
+    <div className="setup-shell">
+      <header className="topbar">
+        <Brand />
+        <button className="text-button" onClick={onCancel}>
+          <ArrowLeft size={16} /> Zur Startseite
+        </button>
+      </header>
+      <div className="setup-progress">
+        {steps.map((name, i) => (
+          <div
+            key={name}
+            className={i === step ? "current" : i < step ? "done" : ""}
+          >
+            <span>
+              {i < step ? <Check size={14} /> : String(i + 1).padStart(2, "0")}
+            </span>
+            <b>{name}</b>
+          </div>
+        ))}
+      </div>
+      <main className="setup-main">
+        <Eyebrow>Eine neue Geschichte · Schritt {step + 1} von 5</Eyebrow>
+        <h1>
+          {
+            [
+              "Wer sitzt heute am Feuer?",
+              "Ein Dorf braucht Namen.",
+              "Nicht alle sind, wer sie scheinen.",
+              "Euer Dorf. Eure Regeln.",
+              "Die Nacht kann kommen.",
+            ][step]
+          }
+        </h1>
+        <p className="lead">
+          {
+            [
+              "Ein Gerät, ein Moderator und eine Runde voller guter Verdächtigungen.",
+              "Tragt die Namen in eurer Sitzreihenfolge ein.",
+              "Stellt die Karten zusammen. Freie Plätze werden mit Dorfbewohnern gefüllt.",
+              "Alles ist vor dem Start sichtbar. Danach bleiben die Regeln für diese Partie fest.",
+              "Lest diese Zusammenfassung gemeinsam. Erst danach werden die Karten geheim gemischt.",
+            ][step]
+          }
+        </p>
+        {step === 0 && (
+          <div className="setup-columns">
+            <section className="panel">
+              <h2>Aktive Spieler</h2>
+              <p>Der Moderator spielt nicht mit und zählt separat.</p>
+              <div className="counter">
+                <button
+                  aria-label="Weniger Spieler"
+                  disabled={c.names.length <= 5}
+                  onClick={() => count(c.names.length - 1)}
+                >
+                  <Minus />
+                </button>
+                <strong>{c.names.length}</strong>
+                <button
+                  aria-label="Mehr Spieler"
+                  disabled={c.names.length >= 18}
+                  onClick={() => count(c.names.length + 1)}
+                >
+                  <Plus />
+                </button>
+              </div>
+              <div className="subtle-line">
+                <Users size={16} />
+                {c.names.length} Aktive + 1 Moderator = {c.names.length + 1}{" "}
+                Personen
+              </div>
+            </section>
+            <section className="panel">
+              <h2>Durch die Nacht führen</h2>
+              <label>
+                Moderatorname <span>(optional)</span>
+                <input
+                  maxLength={24}
+                  value={c.moderator}
+                  onChange={(e) => patch({ moderator: e.target.value })}
+                  placeholder="Zum Beispiel Quentin"
+                />
+              </label>
+              <label>
+                Moderator-PIN <span>(optional, 4–8 Ziffern)</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  maxLength={8}
+                  value={c.moderatorPin}
+                  onChange={(e) =>
+                    patch({ moderatorPin: e.target.value.replace(/\D/g, "") })
+                  }
+                  placeholder="Für private Ansichten"
+                />
+              </label>
+              <p className="small muted">
+                Schützt vor versehentlichem Aufdecken. Kein Schutz vor Zugriff
+                über die Browser-Entwicklerwerkzeuge.
+              </p>
+            </section>
+          </div>
+        )}
+        {step === 1 && (
+          <section className="panel">
+            <div className="section-heading">
+              <h2>Rund ums Dorf</h2>
+              <button
+                className="text-button"
+                onClick={() => {
+                  setBulkText(c.names.join("\n"));
+                  setBulk(true);
+                }}
+              >
+                Namen gesammelt einfügen
+              </button>
+            </div>
+            <div className="name-grid">
+              {c.names.map((name, i) => (
+                <div className="name-row" key={i}>
+                  <span className="seat">{String(i + 1).padStart(2, "0")}</span>
+                  <input
+                    aria-label={`Name Spieler ${i + 1}`}
+                    value={name}
+                    maxLength={24}
+                    placeholder={`Spieler ${i + 1}`}
+                    onChange={(e) =>
+                      patch({
+                        names: c.names.map((n, j) =>
+                          j === i ? e.target.value : n,
+                        ),
+                      })
+                    }
+                  />
+                  <div className="reorder">
+                    <button
+                      aria-label={`Spieler ${i + 1} nach oben`}
+                      disabled={i === 0}
+                      onClick={() => {
+                        const n = [...c.names];
+                        [n[i - 1], n[i]] = [n[i], n[i - 1]];
+                        patch({ names: n });
+                      }}
+                    >
+                      <ChevronUp size={16} />
+                    </button>
+                    <button
+                      aria-label={`Spieler ${i + 1} nach unten`}
+                      disabled={i === c.names.length - 1}
+                      onClick={() => {
+                        const n = [...c.names];
+                        [n[i + 1], n[i]] = [n[i], n[i + 1]];
+                        patch({ names: n });
+                      }}
+                    >
+                      <ChevronDown size={16} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {nameErrors.map((e) => (
+              <p className="error" key={e}>
+                {e}
+              </p>
+            ))}
+          </section>
+        )}
+        {step === 2 && (
+          <>
+            <section className="panel wolf-config">
+              <div>
+                <div className="inline">
+                  <RoleIcon role="werewolf" />
+                  <h2>Das Rudel</h2>
+                </div>
+                <p>Die gewählte Wolfzahl bleibt exakt erhalten.</p>
+              </div>
+              <div className="counter small-counter">
+                <button
+                  aria-label="Weniger Wölfe"
+                  disabled={c.wolfCount <= 1}
+                  onClick={() => patch({ wolfCount: c.wolfCount - 1 })}
+                >
+                  <Minus size={18} />
+                </button>
+                <strong>{c.wolfCount}</strong>
+                <button
+                  aria-label="Mehr Wölfe"
+                  disabled={c.wolfCount >= Math.floor((c.names.length - 1) / 2)}
+                  onClick={() => patch({ wolfCount: c.wolfCount + 1 })}
+                >
+                  <Plus size={18} />
+                </button>
+              </div>
+              {c.names.length >= 11 && (
+                <button className="secondary" onClick={() => setSuggest(true)}>
+                  3 Wölfe vorschlagen
+                </button>
+              )}
+            </section>
+            <div className="role-grid">
+              {specials.map((role) => {
+                const info = roleInfo[role];
+                const selected = c.specialRoles.includes(role);
+                return (
+                  <button
+                    key={role}
+                    className={`role-option ${selected ? "selected" : ""}`}
+                    aria-pressed={selected}
+                    onClick={() =>
+                      patch({
+                        specialRoles: selected
+                          ? c.specialRoles.filter((r) => r !== role)
+                          : [...c.specialRoles, role],
+                      })
+                    }
+                  >
+                    <div className="role-top">
+                      <span className="role-icon">
+                        <RoleIcon role={role} />
+                      </span>
+                      <span className="check-box">
+                        {selected && <Check size={14} />}
+                      </span>
+                    </div>
+                    <h3>{info.name}</h3>
+                    <span className="role-team">
+                      {info.team} · {info.timing}
+                    </span>
+                    <p>{info.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+            <label className="toggle-row panel">
+              <div>
+                <strong>
+                  <Shuffle size={17} /> Eine Spezialrolle zufällig entfernen
+                </strong>
+                <p>
+                  Genau eine ausgewählte Spezialrolle bleibt geheim außerhalb
+                  des Pools. Wölfe werden nie entfernt.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={c.omitOneSpecial}
+                onChange={(e) => patch({ omitOneSpecial: e.target.checked })}
+              />
+            </label>
+            {c.specialRoles.includes("thief") && (
+              <p className="notice">
+                <Info size={18} /> Mit Dieb sind zusätzlich zwei Karten
+                außerhalb der Spielerhände. Weitere Spezialrollen können
+                ungespielt in der Reserve bleiben.
+              </p>
+            )}
+          </>
+        )}
+        {step === 3 && (
+          <div className="setup-columns">
+            <section className="panel">
+              <h2>Wissen & Schicksal</h2>
+              <label>
+                Was erfährt die Seherin?
+                <select
+                  value={c.seerMode}
+                  onChange={(e) =>
+                    patch({ seerMode: e.target.value as Config["seerMode"] })
+                  }
+                >
+                  <option value="exact">Die genaue aktuelle Rolle</option>
+                  <option value="binary">Werwolf / kein Werwolf</option>
+                </select>
+              </label>
+              <label>
+                Das Liebespaar
+                <select
+                  value={c.cupidMode}
+                  onChange={(e) =>
+                    patch({ cupidMode: e.target.value as Config["cupidMode"] })
+                  }
+                >
+                  <option value="mixed">
+                    Gemischtes Paar bildet ein eigenes Team
+                  </option>
+                  <option value="linked">
+                    Nur verbunden – bisherige Siegziele behalten
+                  </option>
+                </select>
+              </label>
+              <p className="small muted">
+                {c.cupidMode === "mixed"
+                  ? "Unterschiedliche Grundteams gewinnen als Paar ausschließlich, wenn beide als Einzige leben. Auch ein Jester hat dann nur das Paarziel."
+                  : "Ein Wolf und ein Dorfpartner können keinen gemeinsamen normalen Teamsieg erreichen. Der Jester behält seinen Solosieg."}
+              </p>
+            </section>
+            <section className="panel">
+              <h2>Der Dorfrat</h2>
+              <label className="toggle-row">
+                <span>
+                  Bürgermeister wählen
+                  <small>
+                    Eine normale Stimme, bei Gleichstand Stichentscheid.
+                  </small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={c.mayorEnabled}
+                  onChange={(e) => patch({ mayorEnabled: e.target.checked })}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Rollen beim Tod offenlegen</span>
+                <input
+                  type="checkbox"
+                  checked={c.revealRoleOnDeath}
+                  onChange={(e) =>
+                    patch({ revealRoleOnDeath: e.target.checked })
+                  }
+                />
+              </label>
+              <label>
+                Diskussionszeit
+                <select
+                  value={c.discussionSeconds}
+                  onChange={(e) =>
+                    patch({ discussionSeconds: Number(e.target.value) })
+                  }
+                >
+                  {Array.from({ length: 10 }, (_, i) => (
+                    <option key={i} value={(i + 1) * 60}>
+                      {i + 1} Minuten
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+          </div>
+        )}
+        {step === 4 && (
+          <section className="panel summary-panel">
+            <div className="summary-numbers">
+              <div>
+                <b>{c.names.length}</b>
+                <span>aktive Spieler</span>
+              </div>
+              <div>
+                <b>{c.wolfCount}</b>
+                <span>Werwölfe</span>
+              </div>
+              <div>
+                <b>{c.discussionSeconds / 60}</b>
+                <span>Minuten Diskussion</span>
+              </div>
+            </div>
+            <h2>Der mögliche Rollenpool</h2>
+            <div className="chips">
+              {c.specialRoles.map((r) => (
+                <span key={r}>
+                  <RoleIcon role={r} size={16} />
+                  {roleInfo[r].name}
+                </span>
+              ))}
+              {!c.specialRoles.length && <span>Keine Spezialrollen</span>}
+              <span>
+                <RoleIcon role="villager" size={16} />
+                Dorfbewohner füllen auf
+              </span>
+            </div>
+            <p>
+              {c.omitOneSpecial
+                ? "Eine Spezialrolle wird vor dem Mischen zufällig und geheim entfernt. Nur der Moderator erfährt das Ergebnis."
+                : "Alle ausgewählten Karten werden in den Pool aufgenommen."}
+            </p>
+            {c.specialRoles.includes("thief") && (
+              <p>
+                Mit Dieb liegen zwei zusätzliche Karten in der Reserve. Nicht
+                jede Spezialrolle muss in einer Spielerhand sein.
+              </p>
+            )}
+            <div className="summary-rules">
+              <span>
+                Seherin:{" "}
+                {c.seerMode === "exact"
+                  ? "genaue Rolle"
+                  : "Werwolf / kein Werwolf"}
+              </span>
+              <span>
+                Paar:{" "}
+                {c.cupidMode === "mixed"
+                  ? "gemischt = eigenes Team"
+                  : "nur verbunden"}
+              </span>
+              <span>Bürgermeister: {c.mayorEnabled ? "an" : "aus"}</span>
+              <span>
+                Rollen beim Tod: {c.revealRoleOnDeath ? "offen" : "verdeckt"}
+              </span>
+            </div>
+            <p className="small muted">
+              Wölfe gewinnen erst, wenn ausschließlich ihr Team lebt. Gleichzahl
+              allein beendet diese Hausvariante nicht.
+            </p>
+          </section>
+        )}
+        {step >= 2 &&
+          validation.warnings.map((w) => (
+            <p key={w} className="notice">
+              <Info size={17} />
+              {w}
+            </p>
+          ))}
+        {step >= 2 &&
+          validation.errors
+            .filter((e) => !e.includes("Name"))
+            .map((e) => (
+              <p key={e} className="error">
+                {e}
+              </p>
+            ))}
+        <footer className="wizard-footer">
+          <button
+            className="text-button"
+            onClick={() => (step ? setStep(step - 1) : onCancel())}
+          >
+            <ArrowLeft size={17} />
+            {step ? "Zurück" : "Abbrechen"}
+          </button>
+          {step < 4 ? (
+            <button
+              className="primary"
+              onClick={next}
+              disabled={step === 1 && !!nameErrors.length}
+            >
+              Weiter <ArrowRight size={18} />
+            </button>
+          ) : (
+            <button
+              className="primary"
+              disabled={!!validation.errors.length}
+              onClick={() => onStart(c)}
+            >
+              <Shuffle size={18} />
+              Verbindlich mischen & starten
+            </button>
+          )}
+        </footer>
+      </main>
+      {bulk && (
+        <Dialog
+          title="Namen zeilenweise einfügen"
+          onClose={() => setBulk(false)}
+        >
+          <p>Genau {c.names.length} Namen, ein Name pro Zeile.</p>
+          <textarea
+            rows={10}
+            value={bulkText}
+            onChange={(e) => setBulkText(e.target.value)}
+          />
+          <button
+            className="primary"
+            disabled={bulkText.trim().split("\n").length !== c.names.length}
+            onClick={() => {
+              patch({
+                names: bulkText
+                  .trim()
+                  .split("\n")
+                  .map((n) => n.trim()),
+              });
+              setBulk(false);
+            }}
+          >
+            Namen übernehmen
+          </button>
+        </Dialog>
+      )}
+      {suggest && (
+        <Dialog title="Vorschlag übernehmen?" onClose={() => setSuggest(false)}>
+          <p>
+            Für diese Runde werden 3 Wölfe vorgeschlagen. Das ist eine
+            Empfehlung, keine garantierte Balance.
+          </p>
+          <button
+            className="primary"
+            onClick={() => {
+              patch({ wolfCount: 3 });
+              setSuggest(false);
+            }}
+          >
+            3 Wölfe übernehmen
+          </button>
+        </Dialog>
+      )}
+    </div>
+  );
+}

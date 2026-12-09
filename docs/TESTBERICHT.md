@@ -1,0 +1,66 @@
+# Nachtrat – Prüfbericht
+
+Stand: 14. November 2026. Getestet auf dem Mac mit Node 24.10.0 und Google Chrome. Die Testprofile sind isoliert und enthalten ausschließlich fiktive Namen. Es werden keine Teststände im ausgelieferten Produkt mitgeliefert.
+
+## Automatisierte Prüfungen
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| TypeScript (`npm run typecheck`) | bestanden |
+| ESLint (`npm run lint`) | bestanden |
+| Vitest (`npm test`) | 47 Tests bestanden |
+| Produktionsbuild (`npm run build`) | bestanden; statisches `dist/` |
+| Browser (`npm run test:e2e`) | 10 Tests bestanden |
+| Paketprüfung (`npm audit`) | 0 bekannte Schwachstellen nach Korrektur einer Entwicklungsabhängigkeit |
+
+Die Engine-Tests decken R01–R16, S01–S12 und T01–T06 des Bauauftrags ab. DOM- und Mehrtab-Aspekte von T04/T06 werden zusätzlich im Browser geprüft. Der Zufallstest verwendet 240 feste Seeds für Kartenanzahl, Wolfzahl, Ausschluss, eindeutige Spezialrollen und kontrollierte Reserven.
+
+Zusätzlich geprüft: ungültiger Rollenpool und doppelte Namen, einzelne ausgelassene Spezialrolle, Schutzpause, Heilung ohne Angriff, ungültige Ziele, Enthaltungen, Selbstwahl bei der Bürgermeisterwahl, Mayor-Selbstentscheid im Gleichstand, Amtsnachfolge, Zusammenführen von Todesursachen, unveränderlicher Reducer, Timer-Ablaufzeit, Importkonsistenz, Speichervoll-Fehler und veraltete Schreibrevision.
+
+## Browserabläufe
+
+1. Acht Personen durch den vollständigen Einrichtungsassistenten, jede Karte über die zweistufige Freigabe öffnen und wieder verbergen, Bürgermeisterwahl, Nächte, Tagesabstimmungen bis zum Dorfsieg. Reload mitten in der Resolution, anschließend neue Partie mit denselben Namen.
+2. Dieb übernimmt Hexe. Reservekarte und Hexeninformation ersetzen den gesamten Moderator-DOM; beide Tränke sind in derselben ersten Nacht verwendbar.
+3. Gemischtes Paar auswählen und privat informieren; die Partnerrolle bleibt verborgen. Einen konstruierten gültigen Endspielstand importieren, Jägerverzicht abarbeiten, Paarsieg anzeigen.
+4. Jester regulär per erfasster Tagesabstimmung wählen und Solosieg nach abgeschlossener Resolution anzeigen.
+5. Öffentliche Ansicht auf fehlende private DOM-Inhalte prüfen. Reload bei offenem Jägerschuss erhält denselben Spielstand und löst keinen doppelten Schuss aus.
+6. 390 × 844: Start und geheime Karte ohne horizontales Überlaufen. Fenster-blur entfernt den geheimen Kartentext aus dem DOM.
+7. Zweiter Tab erhält Lesemodus; bewusste Übernahme überträgt den Schreibzugriff und sperrt den ersten Tab.
+8. Beschädigtes localStorage zeigt eine verständliche Fehlermeldung und einen Rohdatenexport.
+9. 390 × 844: Namensliste mit großen Sortiertasten, Rollenauswahl und Moderatoransicht ohne horizontales Überlaufen; Tagesabstimmung erreichbar.
+10. Nach 15 Sekunden ist die Rollenkarte verdeckt. Doppelklick auf die Übergabe überspringt keine Person.
+
+Die spezifischen Endspiele verwenden gültige, gezielt konstruierte JSON-Spielstände über den regulären Import. Das ist ergänzend zur vollständig durchgespielten Acht-Personen-Partie, keine Aussage, dass jeder mögliche Rollenpool manuell durchgespielt wurde.
+
+## Sichtprüfung
+
+Desktop 1366 × 768 und Smartphone 390 × 844 geprüft. Screenshots: `start-desktop.png`, `start-mobile.png`, `setup-mobile.png`, `roles-mobile.png`, `moderator-desktop.png`, `moderator-mobile.png`. Alle Screenshots wurden visuell kontrolliert. Hauptaktionen sind erreichbar, mobile Ansichten scrollen vertikal. Native Dialoge begrenzen den Fokus und lassen sich mit Esc schließen; geheime Einzelansichten und Karten sind ebenfalls per Esc verdeckbar. Reduzierte Bewegung wird berücksichtigt.
+
+## Bereitstellung
+
+Eigenes Vercel-Projekt `nachtrat`, Projekt-ID `prj_9ieCOJsPGzNKfDf9XuJY8oQcIEIV`, Team `quentinkleinerts-projects`. Statisches Vite-Projekt, Node 24, ohne Functions, Datenbank, Umgebungsgeheimnisse oder kostenpflichtige Erweiterungen. Der Website-Zugriff erfordert kein Vercel-Konto; die hochgeladenen Quellen sind nicht als öffentliche Source-Ansicht freigegeben.
+
+**Live:** https://nachtrat.vercel.app
+
+**Status:** READY · production. Deployment-ID: `dpl_Fmv9pWHvQzz7MhSneB52yuRu31o5`. Builddauer laut Vercel: ca. 18,5 Sekunden. Unveränderliche Deployment-Adresse: https://nachtrat-kwp9a82xn-quentinkleinerts-projects.vercel.app
+
+**Nach Veröffentlichung:** Dieselben 10 Browsertests gegen die öffentliche Produktionsadresse bestanden (21,5 Sekunden). Damit wurden Einrichtung bis Dorfsieg, Sonderrollen, Reload, lokale Speicherung, Mehrtab-Schutz und mobile Layouts auch auf dem ausgelieferten Produktionsbuild geprüft. Die Live-Startseite wurde zusätzlich im sichtbaren Browser geöffnet, ohne Vercel-Anmeldung und ohne vorhandene Testpartie. Der vollständige Acht-Personen-Test meldete keine JavaScript-Fehler.
+
+Reproduzieren: `npm run test:e2e -- --config playwright.production.config.ts`.
+
+Es gibt keine Server-Functions oder Backend-Laufzeitlogs. Keine kostenpflichtigen Monitoring-Dienste oder Log-Drains eingerichtet. Die Prüfung ist eine Funktions- und Erreichbarkeitsprüfung zum Zeitpunkt der Abgabe, keine laufende Verfügbarkeitsüberwachung.
+
+Der SHA-256 der zuletzt an Vercel übergebenen 29 Quelldateien steht in `source-sha256.txt`. Kein Git-Repository oder GitHub-Push wurde angelegt; die vollständigen Quellen und das Lockfile liegen lokal vor. Später hinzugefügte Prüfberichte und Produktions-Testkonfiguration sind nicht Bestandteil dieses ursprünglichen Upload-Hashes.
+
+## Verbleibende Grenzen
+
+Keine bekannte offene P0-Funktionsstörung nach den ausgeführten Prüfungen. Keine separate Safari-/Firefox- oder physische iPhone-Prüfung; responsive Prüfung erfolgte mit Chrome. Kein Mehrgeräte-Spiel, kein Service Worker und keine automatische Cloud-Sicherung. Lokaler PIN und JSON-Spielstand sind nicht verschlüsselt. Rückgängig umfasst höchstens 160 Schritte; Entwürfe und bereits erfahrene Informationen können nicht zurückgenommen werden. Browser-Sprachausgabe hängt von lokal verfügbaren Stimmen ab. Details zur Sieglogik und zum Wiederherstellen stehen in der README.
+
+
+## Nachbesserung: alle lebenden Wölfe in der Aktionsüberschrift
+
+Die private Wolfsaktion nennt jetzt alle lebenden Werwölfe in Sitzreihenfolge. Zwei Namen erscheinen beispielsweise als „Private Aktion · Dustin und Loris“. Nach dem Ausscheiden von Loris erscheint nur noch Dustin; ohne lebende Wölfe bleibt der Scheinaufruf. Auch längere Namenslisten können in der Überschrift umbrechen.
+
+Die Änderung betrifft ausschließlich die Anzeige. Spielregeln, gespeicherte Partien, öffentliche Ansagen und Audio bleiben unverändert. Kein neues Datenformat und keine Migration. Die drei genannten Anzeigesituationen wurden mit der tatsächlichen React-Komponente gerendert und kontrolliert. Typecheck, Lint, alle 47 Engine-Tests und Produktionsbuild bestanden.
+
+Die Korrektur wurde mit Deployment `dpl_81JRdXzdpRVRtyGZ13hiP3UWbxwp` veröffentlicht (READY, production; ca. 20 Sekunden Builddauer). Anschließend bestand der vorhandene vollständige Acht-Personen-Browsertest auf https://nachtrat.vercel.app erneut, einschließlich Nachtaktionen, Spielende, Reload und neuer Partie mit gleichen Namen. Dauer: 14,4 Sekunden.
