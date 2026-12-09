@@ -8,6 +8,10 @@ export const ROLES = [
   "thief",
   "bodyguard",
   "jester",
+  "elder",
+  "idiot",
+  "bearTamer",
+  "raven",
 ] as const;
 export type Role = (typeof ROLES)[number];
 export type SpecialRole = Exclude<Role, "werewolf" | "villager">;
@@ -32,7 +36,14 @@ export type Phase =
   | "succession"
   | "gameOver";
 export type NightStep =
-  "thief" | "cupid" | "lovers" | "seer" | "bodyguard" | "werewolf" | "witch";
+  | "thief"
+  | "cupid"
+  | "lovers"
+  | "seer"
+  | "bodyguard"
+  | "werewolf"
+  | "witch"
+  | "raven";
 export interface Config {
   names: string[];
   moderator: string;
@@ -43,6 +54,12 @@ export interface Config {
   cupidMode: "mixed" | "linked";
   revealRoleOnDeath: boolean;
   mayorEnabled: boolean;
+  /** "tiebreak": eine Stimme plus Stichentscheid. "double": Stimme zählt doppelt. */
+  mayorVote: "tiebreak" | "double";
+  /** "last": erst wenn nur noch Wölfe leben. "early": sobald das Dorf sie nicht mehr aufhalten kann. */
+  wolfWin: "last" | "early";
+  cupidSelf: boolean;
+  /** 0 bedeutet: ohne Diskussionstimer. */
   discussionSeconds: number;
   moderatorPin: string;
 }
@@ -61,6 +78,7 @@ export interface NightDraft {
   seerTarget: string | null;
   heal: boolean;
   poisonTarget: string | null;
+  ravenTarget: string | null;
 }
 export interface VoteState {
   kind: "mayor" | "day";
@@ -77,6 +95,8 @@ export interface Resolution {
   hunters: string[];
   announced: boolean;
   jesterWinner: string | null;
+  /** Dorfdepp, der bei der Tagesabstimmung enttarnt wurde und weiterlebt. */
+  spared: string | null;
   returnPhase: "dayDiscussion" | "nightIntro";
 }
 export interface Result {
@@ -108,6 +128,21 @@ export interface GameCore {
   lastVote: { name: string; count: number }[];
   resolution: Resolution | null;
   hunterUsed: string[];
+  /** Der Dorfälteste hat seinen ersten Wolfsangriff bereits überstanden. */
+  elderHit: boolean;
+  /** Enthüllter Dorfdepp: lebt weiter, darf aber nicht mehr abstimmen. */
+  idiotRevealed: string | null;
+  /** Vom Raben markiert: zwei zusätzliche Stimmen in der nächsten Tagesabstimmung. */
+  ravenMark: string | null;
+  /** Morgendliche Meldung des Bärenführers. null: kein lebender Bärenführer. */
+  bearGrowl: boolean | null;
+  /** Ergebnis der zuletzt abgeschlossenen Todesauflösung, öffentlich. */
+  news: {
+    round: number;
+    source: "night" | "day" | "correction";
+    deaths: string[];
+    spared: string | null;
+  } | null;
   eventLog: { text: string; round: number }[];
   processedActionIds: string[];
   timer: { remaining: number; endsAt: number | null };
@@ -135,6 +170,11 @@ export type Action =
   | { type: "START_VOTE" }
   | { type: "ELECT_MAYOR" }
   | { type: "SUBMIT_VOTES"; ballots: Record<string, string | null> }
+  | {
+      type: "SUBMIT_COUNTS";
+      counts: Record<string, number>;
+      mayorChoice?: string | null;
+    }
   | { type: "MAYOR_DECISION"; target: string | null }
   | { type: "SUCCESSOR"; target: string | null }
   | { type: "TIMER"; operation: "start" | "pause" | "add" | "end"; now: number }

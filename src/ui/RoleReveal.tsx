@@ -17,7 +17,6 @@ export function RoleReveal({
   const [stage, setStage] = useState<"handoff" | "ready" | "shown" | "hidden">(
     "handoff",
   );
-  const [seconds, setSeconds] = useState(15);
   useEffect(() => {
     const hide = () => setStage((s) => (s === "shown" ? "hidden" : s));
     const escape = (e: KeyboardEvent) => {
@@ -34,16 +33,6 @@ export function RoleReveal({
       window.removeEventListener("popstate", hide);
     };
   }, []);
-  useEffect(() => {
-    if (stage !== "shown") return;
-    const end = Date.now() + 15000;
-    const timer = setInterval(() => {
-      const rest = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-      setSeconds(rest);
-      if (rest === 0) setStage("hidden");
-    }, 200);
-    return () => clearInterval(timer);
-  }, [stage]);
   const info = roleInfo[player.role];
   return (
     <div className="reveal-shell">
@@ -65,7 +54,7 @@ export function RoleReveal({
         <p className="lead">
           {stage === "handoff"
             ? "Erst übernehmen, wenn nur du auf den Bildschirm schaust."
-            : "Deine Karte wird nach 15 Sekunden automatisch verdeckt."}
+            : "Lies in Ruhe. Die Karte bleibt offen, bis du sie verdeckst."}
         </p>
         {stage === "shown" ? (
           <div className="secret-card">
@@ -84,7 +73,7 @@ export function RoleReveal({
             </div>
             <button className="primary full" onClick={() => setStage("hidden")}>
               <EyeOff size={18} />
-              Karte verbergen · {seconds}s
+              Karte verbergen
             </button>
           </div>
         ) : (
@@ -104,13 +93,7 @@ export function RoleReveal({
             </button>
           )}
           {stage === "ready" && (
-            <button
-              className="primary"
-              onClick={() => {
-                setSeconds(15);
-                setStage("shown");
-              }}
-            >
+            <button className="primary" onClick={() => setStage("shown")}>
               <Eye size={18} />
               Rolle anzeigen
             </button>
@@ -118,6 +101,10 @@ export function RoleReveal({
           {stage === "hidden" && (
             <>
               <p className="muted">Die Karte ist wieder sicher verdeckt.</p>
+              <button className="secondary" onClick={() => setStage("shown")}>
+                <Eye size={18} />
+                Nochmal ansehen
+              </button>
               <button className="primary" onClick={onUnderstood}>
                 <Check size={18} />
                 Verstanden ·{" "}

@@ -1,5 +1,12 @@
 import type { Room, Member } from "./types";
-import { hash, moderator, organizer, playerSecret, taskFor } from "./model";
+import {
+  complete,
+  hash,
+  moderator,
+  organizer,
+  playerSecret,
+  taskFor,
+} from "./model";
 import { calls } from "../src/content/roles";
 
 export function publicView(r: Room) {
@@ -34,8 +41,24 @@ export function publicView(r: Room) {
           deadlineAt: w.deadlineAt,
           remainingMs: w.remainingMs,
           paused: w.paused,
+          limit: w.limit,
+          closingAt: w.closingAt,
+          // Nur „wartet noch jemand?“, nie wer. Nachts gar nicht: Der
+          // Zeitpunkt der letzten Bestätigung würde Rollen verraten.
+          pending:
+            w.phase === "night" || w.phase === "gameOver" ? null : !complete(r),
         }
       : null,
+    progress:
+      w && ["deal", "dayVote", "mayorElection"].includes(w.phase)
+        ? (() => {
+            const needs = r.members.filter((m) => taskFor(r, m));
+            return {
+              done: needs.filter((m) => w.actions[m.id]?.confirmed).length,
+              total: needs.length,
+            };
+          })()
+        : null,
     players:
       g?.players.map((x) => ({
         id: x.id,
@@ -43,12 +66,22 @@ export function publicView(r: Room) {
         seat: x.seat,
         alive: x.alive,
         mayor: g.mayorId === x.id,
-        ...(!x.alive && g.config.revealRoleOnDeath
+        ...((!x.alive && g.config.revealRoleOnDeath) || x.id === g.idiotRevealed
           ? { revealedRole: x.role }
           : {}),
+        ...(x.id === g.idiotRevealed ? { silenced: true } : {}),
       })) ?? [],
     lastVote: g?.lastVote ?? [],
     deaths: g?.resolution?.announced ? g.resolution.deaths : [],
+    news: g?.news ?? null,
+    morning: {
+      bearGrowl: g?.bearGrowl === true,
+      ravenMark:
+        g?.ravenMark && g.players.some((x) => x.id === g.ravenMark && x.alive)
+          ? g.ravenMark
+          : null,
+      spared: g?.resolution?.announced ? g.resolution.spared : null,
+    },
     result:
       g?.phase === "gameOver"
         ? {

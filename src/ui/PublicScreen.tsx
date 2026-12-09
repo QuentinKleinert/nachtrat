@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
-import { Moon, Sun, LockKeyhole, Crown } from "lucide-react";
+import { Moon, Sun, LockKeyhole, Crown, PawPrint, Bird } from "lucide-react";
 import type { PublicView } from "../game/rules";
 import { Brand, Eyebrow, Landscape } from "./common";
-export function TimerDisplay({ timer }: { timer: PublicView["timer"] }) {
+export function TimerDisplay({
+  timer,
+}: {
+  timer: { remaining: number; endsAt: number | null };
+}) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -58,14 +62,18 @@ export function PublicScreen({
           <>
             <Sun className="gold" size={42} />
             <h1>
-              {view.deaths.length
-                ? "Wir nehmen Abschied."
-                : "Alle sind noch da."}
+              {view.morning.spared
+                ? "Ein Irrtum des Dorfes."
+                : view.deaths.length
+                  ? "Wir nehmen Abschied."
+                  : "Alle sind noch da."}
             </h1>
             <p className="lead">
-              {view.deaths.length
-                ? "Diese Personen sind ausgeschieden."
-                : "Heute ist niemand ausgeschieden."}
+              {view.morning.spared
+                ? `${view.morning.spared} ist der Dorfdepp, bleibt am Leben und darf nicht mehr abstimmen.`
+                : view.deaths.length
+                  ? "Diese Personen sind ausgeschieden."
+                  : "Heute ist niemand ausgeschieden."}
             </p>
             <div className="public-deaths">
               {view.deaths.map((p) => (
@@ -80,7 +88,7 @@ export function PublicScreen({
           <>
             <Sun className="gold" size={42} />
             <h1>Wem vertraut ihr?</h1>
-            {view.phase === "dayDiscussion" && (
+            {view.phase === "dayDiscussion" && view.timer.enabled && (
               <div className="public-timer">
                 <TimerDisplay timer={view.timer} />
               </div>
@@ -90,6 +98,21 @@ export function PublicScreen({
             </p>
           </>
         )}
+        {!night && (view.morning.bearGrowl || view.morning.ravenMark) && (
+          <div className="morning-news">
+            {view.morning.bearGrowl && (
+              <p>
+                <PawPrint size={18} /> Der Bär brummt!
+              </p>
+            )}
+            {view.morning.ravenMark && (
+              <p>
+                <Bird size={18} /> Der Rabe hat {view.morning.ravenMark}{" "}
+                markiert: 2 Zusatzstimmen bei der nächsten Abstimmung.
+              </p>
+            )}
+          </div>
+        )}
         {!night && (
           <>
             <div className="chips public-players">
@@ -98,6 +121,7 @@ export function PublicScreen({
                 .map((p) => (
                   <span key={p.id}>
                     {p.mayor && <Crown size={16} />} {p.name}
+                    {p.silenced && " · ohne Stimme"}
                   </span>
                 ))}
             </div>

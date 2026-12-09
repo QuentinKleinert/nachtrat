@@ -21,6 +21,7 @@ for (const mode of ["moderated", "auto"] as const) {
         joinRoom(room, randomUUID(), name, now);
       Object.assign(room.settings, {
         mode,
+        pace: "timed",
         specialRoles: ["seer"],
         omitOneSpecial: status === "ausgelassen",
         mayorEnabled: false,

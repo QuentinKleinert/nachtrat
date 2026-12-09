@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ROLES } from "../game/types";
+import { specials } from "../game/setup";
 import type { GameState } from "../game/types";
 import { validateSetup } from "../game/setup";
 import { getNightSchedule } from "../game/rules";
@@ -20,26 +21,23 @@ const phase = z.enum([
   "succession",
   "gameOver",
 ]);
+const special = z.enum(
+  specials as [(typeof specials)[number], ...(typeof specials)[number][]],
+);
 const config = z.object({
   names: z.array(z.string().min(1).max(24)).min(5).max(18),
   moderator: z.string().max(100),
   wolfCount: z.number().int(),
-  specialRoles: z.array(
-    z.enum([
-      "seer",
-      "witch",
-      "hunter",
-      "cupid",
-      "thief",
-      "bodyguard",
-      "jester",
-    ]),
-  ),
+  specialRoles: z.array(special),
   omitOneSpecial: z.boolean(),
   seerMode: z.enum(["exact", "binary"]),
   cupidMode: z.enum(["mixed", "linked"]),
   revealRoleOnDeath: z.boolean(),
   mayorEnabled: z.boolean(),
+  // Ältere Spielstände kennen diese Hausregeln noch nicht.
+  mayorVote: z.enum(["tiebreak", "double"]).default("tiebreak"),
+  wolfWin: z.enum(["last", "early"]).default("last"),
+  cupidSelf: z.boolean().default(true),
   discussionSeconds: z.number().int(),
   moderatorPin: z.string().max(8),
 });
@@ -79,9 +77,7 @@ const core = z.object({
     )
     .min(5)
     .max(18),
-  omittedRole: z
-    .enum(["seer", "witch", "hunter", "cupid", "thief", "bodyguard", "jester"])
-    .nullable(),
+  omittedRole: special.nullable(),
   reserveCards: z.array(role).max(2),
   thiefChoice: role.nullable(),
   dealIndex: z.number().int().nonnegative(),
@@ -96,6 +92,7 @@ const core = z.object({
       "bodyguard",
       "werewolf",
       "witch",
+      "raven",
     ])
     .nullable(),
   nightDraft: z.object({
@@ -104,6 +101,7 @@ const core = z.object({
     seerTarget: nullableId,
     heal: z.boolean(),
     poisonTarget: nullableId,
+    ravenTarget: nullableId.default(null),
   }),
   potions: z.object({ heal: z.boolean(), poison: z.boolean() }),
   guardPreviousTarget: nullableId,
@@ -131,10 +129,24 @@ const core = z.object({
       hunters: z.array(id),
       announced: z.boolean(),
       jesterWinner: nullableId,
+      spared: nullableId.default(null),
       returnPhase: z.enum(["nightIntro", "dayDiscussion"]),
     })
     .nullable(),
   hunterUsed: z.array(id),
+  elderHit: z.boolean().default(false),
+  idiotRevealed: nullableId.default(null),
+  ravenMark: nullableId.default(null),
+  bearGrowl: z.boolean().nullable().default(null),
+  news: z
+    .object({
+      round: z.number().int().nonnegative(),
+      source: z.enum(["night", "day", "correction"]),
+      deaths: z.array(id),
+      spared: nullableId,
+    })
+    .nullable()
+    .default(null),
   eventLog: z.array(
     z.object({ text: z.string().max(2000), round: z.number().int() }),
   ),
@@ -209,6 +221,12 @@ export function parseGame(raw: string): GameState {
       state.nightDraft.guardTarget,
       state.nightDraft.poisonTarget,
       state.nightDraft.seerTarget,
+      state.nightDraft.ravenTarget,
+      state.idiotRevealed,
+      state.ravenMark,
+      state.resolution?.spared ?? null,
+      ...(state.news?.deaths ?? []),
+      state.news?.spared ?? null,
       ...(state.resolution?.deaths ?? []),
       ...(state.resolution?.hunters ?? []),
       ...(state.vote?.candidates ?? []),

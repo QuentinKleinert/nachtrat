@@ -9,6 +9,7 @@ import {
   partner,
   pairTeam,
   seerInformation,
+  voters,
   witchInformation,
 } from "../src/game/rules";
 import type { Action, NightStep, Phase } from "../src/game/types";
@@ -32,9 +33,19 @@ export const code = () =>
   ).join("");
 export const normalizeCode = (s: string) => s.replace(/\s/g, "").toUpperCase();
 export const nameSchema = z.string().trim().min(1).max(24);
+/** Mindestdauer eines Nachtschritts ohne Zeitlimit, zufällig je Schritt. */
+export const RELAXED_STEP_MS: [number, number] = [8000, 15000];
+/** Bedenkzeit, nachdem alle abgestimmt haben. Änderungen starten sie neu. */
+export const VOTE_GRACE_MS = 5000;
+/** Ab dann darf die Organisation ohne Fehlende weitermachen. */
+export const SKIP_AFTER_MS = 10000;
+/** Nachts ohne Zeitlimit: Die Organisation sieht nicht, wer fehlt. */
+export const NIGHT_SKIP_AFTER_MS = 30000;
 export const settingsSchema = z
   .object({
     mode: z.enum(["auto", "moderated"]),
+    // Ältere Räume kennen die folgenden Einstellungen noch nicht.
+    pace: z.enum(["relaxed", "timed"]).default("relaxed"),
     nightSeconds: z.number().int().min(15).max(90),
     voteSeconds: z.number().int().min(30).max(180),
     wolfCount: z.number().int().min(1).max(8),
@@ -47,15 +58,34 @@ export const settingsSchema = z
           ],
         ),
       )
-      .max(7),
+      .max(specials.length),
     omitOneSpecial: z.boolean(),
     seerMode: z.enum(["exact", "binary"]),
     cupidMode: z.enum(["mixed", "linked"]),
     revealRoleOnDeath: z.boolean(),
     mayorEnabled: z.boolean(),
-    discussionSeconds: z.number().int().min(60).max(600),
+    mayorVote: z.enum(["tiebreak", "double"]).default("tiebreak"),
+    wolfWin: z.enum(["last", "early"]).default("last"),
+    cupidSelf: z.boolean().default(true),
+    discussionSeconds: z
+      .number()
+      .int()
+      .min(0)
+      .max(600)
+      .refine((x) => x === 0 || x >= 60, "Mindestens eine Minute."),
   })
   .strict();
+/** Bringt Räume aus älteren Versionen auf den aktuellen Stand. */
+export function normalizeRoom(r: Room): Room {
+  r.settings = settingsSchema.parse({ ...defaultSettings(), ...r.settings });
+  const w = r.play?.window;
+  if (w) {
+    w.limit ??= w.deadlineAt !== null || w.remainingMs > 0;
+    w.earliestAt ??= null;
+    w.closingAt ??= null;
+  }
+  return r;
+}
 const choiceSchema = z
   .object({
     target: z.string().uuid().nullable().optional(),
@@ -74,8 +104,9 @@ export const defaultSettings = (): Settings => {
       ),
     ),
     mode: "auto",
-    nightSeconds: 30,
-    voteSeconds: 60,
+    pace: "relaxed",
+    nightSeconds: 45,
+    voteSeconds: 90,
   });
 };
 export function member(authId: string, name: string, now: number): Member {
@@ -172,18 +203,22 @@ function windowFor(
   phase: Phase,
   step: NightStep | null = null,
 ): WindowState {
+  // Rollenkarte, Jägerschuss, Stichentscheid und Nachfolge haben nie ein
+  // Zeitlimit. Nacht und Abstimmung nur im Modus „Mit Zeitlimit“.
+  const timed = r.settings.pace === "timed";
   const seconds =
     phase === "night"
-      ? r.settings.nightSeconds
+      ? timed
+        ? r.settings.nightSeconds
+        : 0
       : phase === "dayDiscussion"
         ? r.settings.discussionSeconds
         : ["dayVote", "mayorElection"].includes(phase)
-          ? r.settings.voteSeconds
-          : ["deal", "mayorDecision", "succession", "resolution"].includes(
-                phase,
-              )
-            ? 60
-            : 0;
+          ? timed
+            ? r.settings.voteSeconds
+            : 0
+          : 0;
+  const [lo, hi] = RELAXED_STEP_MS;
   return {
     id: randomUUID(),
     phase,
@@ -191,6 +226,10 @@ function windowFor(
     startedAt: now,
     deadlineAt: seconds ? now + seconds * 1000 : null,
     remainingMs: seconds * 1000,
+    limit: seconds > 0,
+    earliestAt:
+      phase === "night" && !seconds ? now + lo + randomInt(hi - lo + 1) : null,
+    closingAt: null,
     paused: null,
     ready: [],
     actions: {},
@@ -255,7 +294,8 @@ export function taskFor(r: Room, m: Member): Task | null {
       kind: "mayorDecision",
       targets: targets("mayorDecision", g.vote!.leaders),
     };
-  if (["dayVote", "mayorElection"].includes(w.phase))
+  if (["dayVote", "mayorElection"].includes(w.phase)) {
+    if (a.id === g.idiotRevealed) return null;
     return {
       kind: "vote",
       targets: targets(
@@ -263,6 +303,7 @@ export function taskFor(r: Room, m: Member): Task | null {
         g.vote!.candidates,
       ),
     };
+  }
   if (w.phase !== "night") return null;
   if (w.step === "lovers")
     return g.lovers?.includes(a.id) ? { kind: "lovers", targets: [] } : null;
@@ -286,6 +327,7 @@ export function taskFor(r: Room, m: Member): Task | null {
     case "seer":
     case "bodyguard":
     case "cupid":
+    case "raven":
       return { kind: w.step, targets: targets(w.step) };
     default:
       return null;
@@ -306,6 +348,47 @@ function required(r: Room) {
       : [];
   return { missingAction, missingReady };
 }
+const livingWolves = (r: Room) =>
+  r.members.filter((m) =>
+    r.play!.game.players.some(
+      (x) => x.id === m.playerId && x.alive && x.role === "werewolf",
+    ),
+  );
+/** Alle nötigen Bestätigungen liegen vor, und das Rudel ist sich einig. */
+export function complete(r: Room) {
+  const { missingAction, missingReady } = required(r);
+  if (missingAction.length || missingReady.length) return false;
+  const w = r.play!.window;
+  if (w.phase === "night" && w.step === "werewolf") {
+    const picks = new Set(
+      livingWolves(r).map((m) => w.actions[m.id]?.choice.target ?? null),
+    );
+    if (picks.size > 1) return false;
+  }
+  return true;
+}
+/** Darf die Organisation jetzt ohne die Fehlenden weitermachen? */
+export function canSkip(r: Room, now: number) {
+  const w = r.play?.window;
+  if (!w || !CLOSABLE.includes(w.phase)) return false;
+  if (w.paused === "incomplete") return true;
+  if (w.paused || w.limit) return false;
+  // Nachts darf der Knopf nichts über den Stand der Rollen verraten.
+  if (w.phase === "night")
+    return (
+      r.settings.mode === "auto" && now - w.startedAt >= NIGHT_SKIP_AFTER_MS
+    );
+  return !complete(r) && now - w.startedAt >= SKIP_AFTER_MS;
+}
+const CLOSABLE: Phase[] = [
+  "deal",
+  "night",
+  "dayVote",
+  "mayorElection",
+  "resolution",
+  "mayorDecision",
+  "succession",
+];
 export function validateChoice(t: Task, c: Choice) {
   const allowed = (v: string | null | undefined) =>
     !v || t.targets.some((x) => x.id === v);
@@ -318,6 +401,7 @@ export function validateChoice(t: Task, c: Choice) {
     bodyguard: ["target"],
     werewolf: ["target"],
     witch: ["heal", "poisonTarget"],
+    raven: ["target"],
     vote: ["target"],
     hunter: ["target"],
     mayorDecision: ["target"],
@@ -358,7 +442,7 @@ function closeWindow(r: Room, now: number, defaults: boolean) {
   )
     fail(
       "INCOMPLETE",
-      "Es fehlen noch Bestätigungen. Verlängere die Zeit oder fahre bewusst mit Standardaktionen fort.",
+      "Es fehlen noch Bestätigungen. Warte kurz oder schließe bewusst ohne die Fehlenden ab.",
     );
   checkpoint(p);
   const choice = (m: Member | undefined) =>
@@ -376,19 +460,19 @@ function closeWindow(r: Room, now: number, defaults: boolean) {
     const step = w.step!;
     let c = choice(roleMember(step));
     if (step === "werewolf") {
-      const wolves = r.members.filter((m) =>
-        g.players.some(
-          (x) => x.id === m.playerId && x.alive && x.role === "werewolf",
-        ),
-      );
-      const target = choice(wolves[0])?.target ?? null;
+      // Es zählt die Mehrheit der bestätigten Wölfe. Gleichstand: kein Angriff.
+      const tally = new Map<string | null, number>();
+      for (const m of livingWolves(r))
+        if (w.actions[m.id]?.confirmed) {
+          const t = choice(m)?.target ?? null;
+          tally.set(t, (tally.get(t) ?? 0) + 1);
+        }
+      const best = Math.max(0, ...tally.values());
+      const leaders = [...tally].filter(([, n]) => n === best);
+      const target = leaders.length === 1 ? leaders[0][0] : null;
       c = {
         target:
-          target &&
-          wolves.every(
-            (m) => w.actions[m.id]?.confirmed && choice(m)?.target === target,
-          ) &&
-          getLegalTargets(g, "werewolf").some((x) => x.id === target)
+          target && getLegalTargets(g, "werewolf").some((x) => x.id === target)
             ? target
             : null,
       };
@@ -415,19 +499,19 @@ function closeWindow(r: Room, now: number, defaults: boolean) {
     p.game.phase = next ? "night" : "nightReview";
     if (next) setWindow(r, now, "night", next);
     else if (r.settings.mode === "auto") {
-      engine(p, { type: "CONFIRM_NIGHT" });
+      confirmNight(r);
       sync(r, now);
     } else setWindow(r, now, "nightReview");
     return;
   }
   if (w.phase === "nightReview") {
-    engine(p, { type: "CONFIRM_NIGHT" });
+    confirmNight(r);
     sync(r, now);
     return;
   }
   if (["dayVote", "mayorElection"].includes(w.phase)) {
     const ballots = Object.fromEntries(
-      alive(g).map((x) => [
+      voters(g).map((x) => [
         x.id,
         choice(r.members.find((m) => m.playerId === x.id))?.target ?? null,
       ]),
@@ -453,6 +537,21 @@ function closeWindow(r: Room, now: number, defaults: boolean) {
     );
   sync(r, now);
 }
+function confirmNight(r: Room) {
+  const p = r.play!,
+    before = p.game.elderHit;
+  engine(p, { type: "CONFIRM_NIGHT" });
+  if (!before && p.game.elderHit) {
+    const elder = r.members.find((m) =>
+      p.game.players.some((x) => x.id === m.playerId && x.role === "elder"),
+    );
+    if (elder)
+      (p.hints[elder.id] ??= []).push({
+        round: p.game.round,
+        text: "Die Wölfe haben dich angegriffen. Du hast überlebt, dein Extraleben ist jetzt verbraucht.",
+      });
+  }
+}
 export function pause(
   r: Room,
   now: number,
@@ -471,6 +570,7 @@ export function advanceIfDue(r: Room, now: number) {
     p.engineVersion !== ENGINE_VERSION ||
     p.rulesetVersion !== RULESET_VERSION
   ) {
+    if (p.window.paused === "version") return false;
     pause(r, now, "version");
     return true;
   }
@@ -485,21 +585,41 @@ export function advanceIfDue(r: Room, now: number) {
     return false;
   }
   const w = p.window;
-  if (
-    w.paused ||
-    w.deadlineAt === null ||
-    now < w.deadlineAt ||
-    w.phase === "dayDiscussion"
-  )
-    return false;
-  const { missingAction, missingReady } = required(r);
-  if (missingAction.length || missingReady.length) {
-    pause(r, now, "incomplete");
+  if (w.paused || !CLOSABLE.includes(w.phase)) return false;
+  const done = complete(r);
+  const due = w.deadlineAt !== null && now >= w.deadlineAt;
+  if (w.phase === "night") {
+    if (r.settings.mode === "moderated") {
+      // Die menschliche Spielleitung schließt Nachtschritte selbst ab.
+      if (!due) return false;
+      pause(r, now, done ? "manual" : "incomplete");
+      return true;
+    }
+    // Mit Zeitlimit: am Ende gelten fehlende Aktionen als Verzicht, ohne Pause.
+    if (due) {
+      closeWindow(r, now, true);
+      return true;
+    }
+    if (w.limit || !done || now < (w.earliestAt ?? 0)) return false;
+    closeWindow(r, now, false);
     return true;
   }
-  if (r.settings.mode === "moderated") {
-    pause(r, now, "manual");
+  // Abstimmungen mit Zeitlimit: Fehlende Stimmen werden Enthaltungen.
+  if (due) {
+    closeWindow(r, now, true);
     return true;
+  }
+  if (!done) {
+    if (w.closingAt === null) return false;
+    w.closingAt = null;
+    return true;
+  }
+  if (["dayVote", "mayorElection"].includes(w.phase)) {
+    if (w.closingAt === null) {
+      w.closingAt = now + VOTE_GRACE_MS;
+      return true;
+    }
+    if (now < w.closingAt) return false;
   }
   closeWindow(r, now, false);
   return true;
@@ -642,6 +762,8 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
         choice: c,
       };
       if (!w.ready.includes(actor.id)) w.ready.push(actor.id);
+      // Wer seine Stimme ändert, bekommt für alle neue Bedenkzeit.
+      if (w.closingAt !== null) w.closingAt = now + VOTE_GRACE_MS;
       break;
     }
     case "PHASE_READY": {
@@ -672,28 +794,29 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
       )
         fail("MODERATOR", "Warte, bis die Spielleitung wieder verbunden ist.");
       const w = p.window;
+      if (e.commandType === "EXTEND" && !w.limit)
+        fail("PHASE", "Diese Phase hat kein Zeitlimit.");
       const rest = w.paused
         ? w.remainingMs
         : w.deadlineAt === null
           ? 0
           : Math.max(0, w.deadlineAt - now);
-      const timed = !["nightIntro", "nightReview", "gameOver"].includes(
-        w.phase,
-      );
       w.paused = null;
-      w.deadlineAt = timed
+      w.closingAt = null;
+      w.deadlineAt = w.limit
         ? now +
           (e.commandType === "EXTEND" ? rest + 30000 : Math.max(5000, rest))
         : null;
+      if (w.earliestAt !== null) w.earliestAt = Math.max(w.earliestAt, now);
       break;
     }
     case "DEFAULTS":
       if (!p) fail("PHASE", "Keine Partie.");
       if (!moderator(r, m)) mustOrganize(r, m);
-      if (p.window.paused !== "incomplete" || payload.confirm !== true)
+      if (!canSkip(r, now) || payload.confirm !== true)
         fail(
           "CONFIRM",
-          "Standardaktionen sind erst nach Zeitablauf mit Bestätigung möglich.",
+          "Ohne die Fehlenden geht es erst nach kurzer Wartezeit und mit Bestätigung weiter.",
         );
       closeWindow(r, now, true);
       break;
@@ -706,7 +829,7 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
         startNight(r, now);
       } else {
         mustModerate(r, m);
-        closeWindow(r, now, false);
+        closeWindow(r, now, payload.force === true);
       }
       break;
     }
@@ -764,7 +887,10 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
       w.actions = {};
       w.ready = [];
       w.startedAt = now;
-      w.deadlineAt = now + Math.max(15000, w.remainingMs);
+      w.limit ??= true;
+      w.deadlineAt = w.limit ? now + Math.max(15000, w.remainingMs) : null;
+      w.earliestAt = w.earliestAt === null ? null : now + RELAXED_STEP_MS[0];
+      w.closingAt = null;
       w.paused = null;
       break;
     }

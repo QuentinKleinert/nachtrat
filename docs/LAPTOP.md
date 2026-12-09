@@ -6,9 +6,9 @@ Eine vollständig lokale, deutsche Werwolf-App für **5–18 aktive Personen plu
 
 1. **Neue Partie beginnen.** Spielerzahl und optional Moderatorname/PIN einstellen. Der Moderator spielt nicht mit.
 2. Namen in Sitzreihenfolge eingeben oder zeilenweise einfügen. Die Voreinstellung für acht Aktive ist: zwei Wölfe, Seherin/Hexe/Jäger als möglicher Pool, davon genau eine Rolle geheim entfernen. Freie Plätze werden Dorfbewohner.
-3. Hausregeln gemeinsam lesen und **Verbindlich mischen & starten** wählen. Das Gerät reihum geben: **Ich bin … → Rolle anzeigen → Karte verbergen → Verstanden**. Karten verbergen sich auch nach 15 Sekunden sowie beim Fensterwechsel.
+3. Hausregeln gemeinsam lesen und **Verbindlich mischen & starten** wählen. Das Gerät reihum geben: **Ich bin … → Rolle anzeigen → Karte verbergen → Verstanden**. Die Karte bleibt offen, bis die Person sie selbst verdeckt; mit **Nochmal ansehen** lässt sie sich vor dem Weitergeben erneut aufdecken. Beim Fensterwechsel verdeckt sie sich automatisch.
 4. Gerät zurück an den Moderator. Optional Bürgermeister wählen. Den angezeigten Nachtaufrufen folgen und jede Entscheidung bewusst bestätigen. **Private Auskunft** zeigt ausschließlich die Information für die jeweilige wache Person. Zum Zeigen an alle stets **Öffentliche Ansicht** verwenden.
-5. Nach **Morgen auswerten** nur die Todesansage vorlesen. Jägerschüsse vollständig bearbeiten. Tagsüber diskutieren und anschließend jede Stimme oder Enthaltung erfassen. Die App erledigt Stichwahlen, Todesfolgen, Amtsnachfolge und Siegprüfung.
+5. Nach **Morgen auswerten** nur die Todesansage vorlesen. Jägerschüsse vollständig bearbeiten. Tagsüber diskutieren (mit oder ohne Timer) und anschließend abstimmen. Standard ist **Hände zählen**: Alle zeigen gleichzeitig, der Moderator tippt je erhobene Hand auf die Karte der Person. Wer es genau braucht, wechselt zu **Einzeln erfassen**. Rabenstimmen und die doppelte Bürgermeisterstimme werden automatisch addiert. Die App erledigt Stichwahlen, Todesfolgen, Amtsnachfolge und Siegprüfung.
 
 **Versprochen:** Kein Sieg nur wegen Wolfsgleichzahl. Keine zweite Abbuchung derselben Nacht. Keine toten Personen in regulären Zielauswahlen.
 
@@ -51,7 +51,13 @@ Testpartien werden nur in den isolierten Testbrowsern per normalem JSON-Import g
 
 ## Regelwerk und Siegpriorität
 
-Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter und Jester. Bürgermeister ist ein getrenntes Zusatzamt; kein kleines Mädchen.
+Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter, Jester, Dorfältester, Dorfdepp, Bärenführer und Rabe. Bürgermeister ist ein getrenntes Zusatzamt; kein kleines Mädchen.
+
+- **Dorfältester:** Der erste Wolfsangriff, der ihn wirklich trifft (nicht geschützt, nicht geheilt), tötet ihn nicht. Niemand erfährt davon. Gift, Jägerschuss und Abstimmung wirken sofort.
+- **Dorfdepp:** Wird er am Tag abgewählt, wird er enttarnt und lebt weiter, darf aber nicht mehr abstimmen und verliert ein Bürgermeisteramt (er bestimmt dann einen Nachfolger). Beim zweiten Mal scheidet er aus.
+- **Bärenführer:** Am Morgen brummt der Bär öffentlich, wenn einer der beiden nächsten lebenden Sitznachbarn ein Werwolf ist.
+- **Rabe:** Wacht als Letztes auf und markiert eine andere Person. Die Markierung wird am Morgen genannt und bringt in der ersten Runde der nächsten Abstimmung zwei Zusatzstimmen.
+- **Bürgermeister:** Je nach Hausregel eine Stimme mit Stichentscheid oder eine doppelte Stimme (offiziell) und dann Stichwahl bei Gleichstand.
 
 Eine Todesauflösung ist ein gespeicherter Zustand: primäre Opfer gleichzeitig markieren, Liebestode schließen, Jägerschüsse in Sitzreihenfolge mit weiteren Folgen abarbeiten. **Erst danach** wird in dieser Reihenfolge geprüft:
 
@@ -61,7 +67,9 @@ Eine Todesauflösung ist ein gespeicherter Zustand: primäre Opfer gleichzeitig 
 4. Kein lebender Wolf, kein lebendes eigenständiges Paar-Team und mindestens ein lebendes Dorfteammitglied → Dorf gewinnt.
 5. Alle Lebenden gehören dem normalen Wolfteam an → Wölfe gewinnen.
 6. Ausschließlich ein neutraler Jester lebt → Unentschieden.
-7. Sonst weiter spielen. **Wölfe ≥ andere Personen ist ausdrücklich kein Siegkriterium.**
+7. Leben nur noch die beiden Partner eines verbundenen, gemischten Liebespaars (Modus „Nur verbunden“) → Unentschieden, weil keiner den anderen ausschalten darf.
+8. Nur mit der Hausregel „Sobald das Dorf sie nicht mehr aufhalten kann“: Die Wölfe haben mindestens so viele Stimmen wie der Rest, kein gemischtes Liebespaar lebt, und weder eine Hexe mit Gifttrank, ein Jäger mit offenem Schuss, ein Rabe noch ein Bürgermeister-Stichentscheid des Dorfes kann das drehen → Wölfe gewinnen vorzeitig.
+9. Sonst weiter spielen. Mit der offiziellen Regel ist **Wölfe ≥ andere Personen kein Siegkriterium.**
 
 Verstorbene Dorf-/Wolfteammitglieder gewinnen mit. Ein Wolf im eigenständigen Paar-Team bleibt für Nacht und Seherin Wolf, ist aber nicht mehr im normalen Wolf-Siegteam. Jester im eigenständigen Paar-Team hat kein Soloziel; im Modus „Nur verbunden“ bleibt sein Abstimmungssieg erhalten.
 

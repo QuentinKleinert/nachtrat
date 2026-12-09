@@ -19,6 +19,9 @@ import {
   advanceResolution,
   evaluateVictory,
   resolveVote,
+  resolveCounts,
+  bearGrowl,
+  voters,
 } from "./rules";
 export const emptyNight = (): NightDraft => ({
   wolfTarget: null,
@@ -26,6 +29,7 @@ export const emptyNight = (): NightDraft => ({
   seerTarget: null,
   heal: false,
   poisonTarget: null,
+  ravenTarget: null,
 });
 export function createGame(
   config: Config,
@@ -67,6 +71,11 @@ export function createGame(
     lastVote: [],
     resolution: null,
     hunterUsed: [],
+    elderHit: false,
+    idiotRevealed: null,
+    ravenMark: null,
+    bearGrowl: null,
+    news: null,
     eventLog: [{ text: "Die Karten wurden verdeckt gemischt.", round: 0 }],
     processedActionIds: [],
     timer: { remaining: config.discussionSeconds, endsAt: null },
@@ -98,7 +107,7 @@ function beginVote(
   s.vote = {
     kind,
     runoff: false,
-    candidates: alive(s).map((p) => p.id),
+    candidates: (kind === "mayor" ? voters(s) : alive(s)).map((p) => p.id),
     ballots: {},
     counts: {},
     leaders: [],
@@ -116,13 +125,50 @@ function endVote(s: GameCore, target: string | null) {
         : "Das Bürgermeisteramt bleibt vakant.",
       round: s.round,
     });
-  } else
+  } else {
+    s.ravenMark = null;
+    const victim = s.players.find((p) => p.id === target);
+    if (victim?.role === "idiot" && s.idiotRevealed !== victim.id) {
+      // Der Dorfdepp wird enttarnt, überlebt und verliert sein Stimmrecht.
+      startResolution(s, "day", {}, "nightIntro");
+      s.resolution!.spared = victim.id;
+      s.idiotRevealed = victim.id;
+      if (s.mayorId === victim.id) {
+        s.mayorId = null;
+        s.deadMayorId = victim.id;
+      }
+      s.eventLog.push({
+        text: `${victim.name} wurde als Dorfdepp enttarnt, bleibt am Leben und darf nicht mehr abstimmen.`,
+        round: s.round,
+      });
+      return;
+    }
     startResolution(
       s,
       "day",
       target ? { [target]: ["day_vote"] } : {},
       "nightIntro",
     );
+  }
+}
+function afterVote(
+  s: GameCore,
+  r: { counts: Record<string, number>; leaders: string[] },
+  ballots: Record<string, string | null>,
+) {
+  Object.assign(s.vote!, r, { ballots });
+  s.lastVote = Object.entries(r.counts).map(([id, count]) => ({
+    name: s.players.find((p) => p.id === id)!.name,
+    count,
+  }));
+  if (r.leaders.length <= 1) endVote(s, r.leaders[0] ?? null);
+  else if (
+    s.vote!.kind === "day" &&
+    s.mayorId &&
+    s.config.mayorVote !== "double"
+  )
+    s.phase = "mayorDecision";
+  else handleTie(s);
 }
 function handleTie(s: GameCore) {
   const v = s.vote!;
@@ -142,6 +188,12 @@ function finish(s: GameCore) {
     throw Error("Die Todesfolge ist noch nicht abgeschlossen.");
   const jester = r.jesterWinner;
   const dest = r.returnPhase;
+  s.news = {
+    round: s.round,
+    source: r.source,
+    deaths: [...r.deaths],
+    spared: r.spared,
+  };
   s.resolution = null;
   s.result = evaluateVictory(s, jester);
   s.phase = s.result ? "gameOver" : s.deadMayorId ? "succession" : dest;
@@ -157,12 +209,13 @@ function finish(s: GameCore) {
     };
   if (dest === "dayDiscussion")
     s.timer = { remaining: s.config.discussionSeconds, endsAt: null };
-  s.eventLog.push({
-    text: r.deaths.length
-      ? `Ausgeschieden: ${r.deaths.map((id) => s.players.find((p) => p.id === id)!.name).join(", ")}.`
-      : "Niemand ist ausgeschieden.",
-    round: s.round,
-  });
+  if (!r.spared)
+    s.eventLog.push({
+      text: r.deaths.length
+        ? `Ausgeschieden: ${r.deaths.map((id) => s.players.find((p) => p.id === id)!.name).join(", ")}.`
+        : "Niemand ist ausgeschieden.",
+      round: s.round,
+    });
 }
 export function reduceCommand(state: GameState, c: Command): GameState {
   if (state.processedActionIds.includes(c.actionId)) return state;
@@ -205,6 +258,8 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       requirePhase(s, "nightIntro");
       s.round++;
       s.nightDraft = emptyNight();
+      s.bearGrowl = null;
+      s.ravenMark = null;
       s.nightStep = nextNightStep(s);
       s.phase = s.nightStep ? "night" : "nightReview";
       s.lastVote = [];
@@ -253,6 +308,10 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             legal(s, "werewolf", c.target);
             s.nightDraft.wolfTarget = c.target ?? null;
             break;
+          case "raven":
+            legal(s, "raven", c.target);
+            s.nightDraft.ravenTarget = c.target ?? null;
+            break;
           case "witch":
             legal(s, "witch", c.poisonTarget);
             if (c.heal && (!s.potions.heal || !s.nightDraft.wolfTarget))
@@ -275,7 +334,13 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       const r = resolveNight(s.nightDraft, s);
       s.potions = r.potions;
       s.guardPreviousTarget = r.guardPreviousTarget;
+      s.elderHit = r.elderHit;
       startResolution(s, "night", r.deaths, "dayDiscussion");
+      s.ravenMark =
+        r.ravenMark && alive(s).some((p) => p.id === r.ravenMark)
+          ? r.ravenMark
+          : null;
+      s.bearGrowl = bearGrowl(s);
       break;
     }
     case "ANNOUNCE":
@@ -300,15 +365,12 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       break;
     case "SUBMIT_VOTES": {
       requirePhase(s, "dayVote", "mayorElection");
-      const r = resolveVote(c.ballots, s);
-      Object.assign(s.vote!, r, { ballots: c.ballots });
-      s.lastVote = Object.entries(r.counts).map(([id, count]) => ({
-        name: s.players.find((p) => p.id === id)!.name,
-        count,
-      }));
-      if (r.leaders.length <= 1) endVote(s, r.leaders[0] ?? null);
-      else if (s.vote!.kind === "day" && s.mayorId) s.phase = "mayorDecision";
-      else handleTie(s);
+      afterVote(s, resolveVote(c.ballots, s), c.ballots);
+      break;
+    }
+    case "SUBMIT_COUNTS": {
+      requirePhase(s, "dayVote", "mayorElection");
+      afterVote(s, resolveCounts(c.counts, c.mayorChoice, s), {});
       break;
     }
     case "MAYOR_DECISION":
@@ -352,7 +414,6 @@ export function reduceCommand(state: GameState, c: Command): GameState {
     case "CORRECT":
       requirePhase(s, "dayDiscussion", "nightIntro");
       if (!c.reason.trim()) throw Error("Bitte begründe die Korrektur.");
-      legal(s, "successor", c.target);
       if (!alive(s).some((p) => p.id === c.target))
         throw Error("Nur lebende Personen können entfernt werden.");
       s.eventLog.push({

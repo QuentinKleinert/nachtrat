@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Flag,
   ShieldCheck,
+  Infinity as Endless,
 } from "lucide-react";
 import { Brand, Landscape, Eyebrow, Dialog, RoleIcon } from "./ui/common";
 import { Lobby } from "./ui/Lobby";
@@ -51,6 +52,7 @@ const taskNames: Record<string, string> = {
   bodyguard: "Leibwächter",
   werewolf: "Das Wolfsrudel",
   witch: "Hexe",
+  raven: "Rabe",
   vote: "Deine geheime Stimme",
   hunter: "Dein letzter Schuss",
   mayorDecision: "Deine Entscheidung",
@@ -61,7 +63,29 @@ type Confirmation = {
   title: string;
   text: string;
   reason?: boolean;
+  payload?: Record<string, unknown>;
 };
+const SKIPPABLE = [
+  "deal",
+  "dayVote",
+  "mayorElection",
+  "resolution",
+  "mayorDecision",
+  "succession",
+];
+/** Spiegelt die Serverregel für „Nicht mehr warten“. */
+function skippable(v: View) {
+  const c = v.public.clock;
+  if (!c) return false;
+  if (c.paused === "incomplete") return true;
+  if (c.paused || c.limit) return false;
+  const elapsed = v.serverNow - c.startedAt;
+  if (v.public.phase === "night")
+    return v.public.settings.mode === "auto" && elapsed >= 30000;
+  return (
+    SKIPPABLE.includes(v.public.phase) && c.pending === true && elapsed >= 10000
+  );
+}
 export default function App({
   sharedAction,
   sharedLabel,
@@ -72,6 +96,7 @@ export default function App({
   const [room, setRoom] = useState(() => localStorage.getItem(roomKey()) ?? ""),
     [v, setV] = useState<View | null>(null),
     [error, setError] = useState(""),
+    [errorCode, setErrorCode] = useState(""),
     [online, setOnline] = useState(false),
     [busy, setBusy] = useState(false),
     [privateOpen, setPrivateOpen] = useState(false),
@@ -170,11 +195,6 @@ export default function App({
   useEffect(() => {
     setCard(false);
   }, [v?.public.phaseId]);
-  useEffect(() => {
-    if (!card) return;
-    const id = setTimeout(() => setCard(false), 15000);
-    return () => clearTimeout(id);
-  }, [card]);
   const enter = (id: string) => {
     localStorage.setItem(roomKey(), id);
     setRoom(id);
@@ -186,6 +206,7 @@ export default function App({
     inFlight.current = true;
     setBusy(true);
     setError("");
+    setErrorCode("");
     pending.current = { op, data };
     try {
       const result = await post<{ roomId?: string; recoveryCode?: string }>(
@@ -197,8 +218,9 @@ export default function App({
       if (result.recoveryCode) setRecovery(result.recoveryCode);
       await refresh();
     } catch (e) {
-      const err = e as Error & { status?: number };
+      const err = e as Error & { status?: number; code?: string };
       setError(err.message);
+      setErrorCode(err.code ?? "");
       if (err.status && err.status < 500) pending.current = null;
       await refresh();
     } finally {
@@ -327,14 +349,23 @@ export default function App({
                       : `Runde ${v.public.round || 1} · ${v.public.phase === "night" ? "Nacht" : "Dorfplatz"}`}
                   </Eyebrow>
                   <h1>{phaseNames[v.public.phase]}</h1>
-                  <p>
+                  <p className="hero-call">
                     {v.public.call ??
                       (v.public.phase === "dayDiscussion"
                         ? "Hört zu. Fragt nach. Wem vertraut ihr noch?"
                         : v.public.phase === "deal"
-                          ? "Öffne deine private Ansicht und merke dir deine Rolle."
+                          ? "Öffne deine private Ansicht und lies deine Rolle in Ruhe."
                           : "Bleibt zusammen. Der nächste Schritt erscheint auf eurem Handy.")}
                   </p>
+                  {v.public.progress && (
+                    <p className="progress-line">
+                      <Check size={15} /> {v.public.progress.done} von{" "}
+                      {v.public.progress.total}{" "}
+                      {v.public.phase === "deal"
+                        ? "haben ihre Karte gelesen"
+                        : "haben abgestimmt"}
+                    </p>
+                  )}
                 </div>
                 <div className="phase-symbol">
                   {v.public.phase === "night" ? (
@@ -367,6 +398,7 @@ export default function App({
                   nach der Verbindung möglich.
                 </div>
               )}
+              <News v={v} />
               <div className="game-grid">
                 <section className="stack">
                   {v.public.phase !== "gameOver" && (
@@ -417,7 +449,7 @@ export default function App({
                                   {roleInfo[v.private.role].goal}
                                 </p>
                                 <span className="small muted">
-                                  Wird nach 15 Sekunden verdeckt.
+                                  Zum Verdecken antippen.
                                 </span>
                               </>
                             ) : (
@@ -425,7 +457,7 @@ export default function App({
                                 <Moon size={32} />
                                 <strong>Deine Rollenkarte</strong>
                                 <span className="small muted">
-                                  Antippen, um sie kurz aufzudecken
+                                  Antippen zum Aufdecken
                                 </span>
                               </>
                             )}
@@ -464,9 +496,20 @@ export default function App({
                             )}
                           </h3>
                           <p className="small muted">
-                            Alle lebenden Wölfe müssen dasselbe zulässige Ziel
-                            bestätigen. Sonst gibt es keinen Angriff.
+                            Einigt euch auf ein Ziel. Am Ende zählt die Mehrheit
+                            der bestätigten Wölfe, bei Gleichstand greift ihr
+                            niemanden an.
                           </p>
+                          {new Set(
+                            v.wolves
+                              .filter((w) => w.confirmed)
+                              .map((w) => w.proposal),
+                          ).size > 1 && (
+                            <p className="warning">
+                              Ihr seid euch noch nicht einig. Ändert eure
+                              Auswahl, damit es weitergeht.
+                            </p>
+                          )}
                           {v.wolves.map((w) => (
                             <div key={w.id}>
                               <strong>{w.name}</strong>
@@ -509,9 +552,14 @@ export default function App({
                     <section className="panel">
                       <h2>Bleib im gemeinsamen Takt.</h2>
                       <p className="muted">
-                        Bestätige deine Bereitschaft für diese Nachtphase.
-                        Private Entscheidungen triffst du in deiner persönlichen
-                        Ansicht.
+                        Tippe bei jedem Nachtschritt auf „Bereit“, auch ohne
+                        eigene Rolle. So sieht niemand, wer gerade wirklich
+                        handelt.{" "}
+                        {v.public.settings.mode === "moderated"
+                          ? "Die Spielleitung führt durch die Nacht."
+                          : v.public.settings.pace === "relaxed"
+                            ? "Es geht weiter, sobald alle so weit sind."
+                            : "Am Zeitende geht es automatisch weiter."}
                       </p>
                       <button
                         className={
@@ -631,13 +679,15 @@ export default function App({
                                   ? "Fortsetzen"
                                   : "Pausieren"}
                               </button>
-                              <button
-                                className="secondary"
-                                disabled={busy || !online}
-                                onClick={() => void send("EXTEND")}
-                              >
-                                <Plus size={16} /> 30 Sekunden
-                              </button>
+                              {v.public.clock?.limit && (
+                                <button
+                                  className="secondary"
+                                  disabled={busy || !online}
+                                  onClick={() => void send("EXTEND")}
+                                >
+                                  <Plus size={16} /> 30 Sekunden
+                                </button>
+                              )}
                             </>
                           )}
                           {v.public.phase === "dayDiscussion" && (
@@ -667,7 +717,23 @@ export default function App({
                                 <ArrowRight size={16} />
                               </button>
                             )}
-                          {v.public.clock?.paused === "incomplete" &&
+                          {errorCode === "INCOMPLETE" && v.self.moderator && (
+                            <button
+                              className="secondary"
+                              disabled={busy}
+                              onClick={() =>
+                                setConfirm({
+                                  type: "NEXT",
+                                  title: "Ohne die Fehlenden abschließen?",
+                                  text: "Noch haben nicht alle bestätigt. Wer fehlt, verzichtet auf seine Aktion oder enthält sich. Bei den Wölfen zählt die Mehrheit der bestätigten Wölfe.",
+                                  payload: { force: true },
+                                })
+                              }
+                            >
+                              Ohne die Fehlenden abschließen
+                            </button>
+                          )}
+                          {skippable(v) &&
                             (v.self.organizer || v.self.moderator) && (
                               <button
                                 className="secondary"
@@ -675,12 +741,15 @@ export default function App({
                                 onClick={() =>
                                   setConfirm({
                                     type: "DEFAULTS",
-                                    title: "Mit Standardaktionen fortsetzen?",
-                                    text: "Fehlende Stimmen werden Enthaltungen. Unbestätigte Rollenaktionen verfallen; Amor verbindet gegebenenfalls einmal zufällig zwei Personen. Uneinige oder unvollständige Wölfe greifen niemanden an. Bereits bestätigte gültige Aktionen bleiben bestehen.",
+                                    title: "Nicht mehr warten?",
+                                    text:
+                                      v.public.phase === "deal"
+                                        ? "Alle spielen mit, auch wer seine Karte noch nicht bestätigt hat. Die Karte bleibt jederzeit in der privaten Ansicht lesbar."
+                                        : "Wer noch nicht bestätigt hat, verzichtet: Fehlende Stimmen werden Enthaltungen, offene Rollenaktionen verfallen. Bei den Wölfen zählt die Mehrheit der bestätigten Wölfe. Amor verbindet notfalls zufällig zwei Personen.",
                                   })
                                 }
                               >
-                                Mit Standardaktionen fortsetzen
+                                Nicht mehr warten
                               </button>
                             )}
                           {v.self.moderator && (
@@ -764,7 +833,11 @@ export default function App({
           busy={busy}
           onClose={() => setConfirm(null)}
           onConfirm={async (reason) => {
-            await send(confirm.type, { confirm: true, reason });
+            await send(confirm.type, {
+              confirm: true,
+              reason,
+              ...confirm.payload,
+            });
             setConfirm(null);
           }}
         />
@@ -938,14 +1011,15 @@ function Clock({ v }: { v: View }) {
   }, []);
   const clock = v.public.clock;
   if (!clock) return null;
+  const end = clock.closingAt ?? clock.deadlineAt;
   const seconds = Math.max(
     0,
     Math.ceil(
       (clock.paused
         ? clock.remainingMs
-        : clock.deadlineAt === null
+        : end === null
           ? 0
-          : clock.deadlineAt - (now + offset.current)) / 1000,
+          : end - (now + offset.current)) / 1000,
     ),
   );
   return (
@@ -953,8 +1027,8 @@ function Clock({ v }: { v: View }) {
       <strong>
         {clock.paused ? (
           <Pause size={26} />
-        ) : clock.deadlineAt === null ? (
-          "—"
+        ) : end === null ? (
+          <Endless size={30} strokeWidth={1.5} />
         ) : (
           `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
         )}
@@ -962,11 +1036,52 @@ function Clock({ v }: { v: View }) {
       <span>
         {clock.paused
           ? "PAUSIERT"
-          : seconds === 0 && v.public.phase === "dayDiscussion"
-            ? "DISKUSSION BEENDET"
-            : "GEMEINSAME ZEIT"}
+          : clock.closingAt !== null
+            ? "ALLE HABEN ABGESTIMMT"
+            : seconds === 0 && v.public.phase === "dayDiscussion"
+              ? end === null
+                ? "OHNE TIMER"
+                : "DISKUSSION BEENDET"
+              : end === null
+                ? "IN RUHE"
+                : "GEMEINSAME ZEIT"}
       </span>
     </div>
+  );
+}
+function News({ v }: { v: View }) {
+  const pub = v.public,
+    news = pub.news;
+  const name = (id: string) => pub.players.find((p) => p.id === id);
+  if (!news || ["deal", "gameOver", "lobby"].includes(pub.phase)) return null;
+  const night = news.source === "night";
+  const list = news.deaths.map((id) => {
+    const p = name(id);
+    return p
+      ? p.name + (p.revealedRole ? ` (${roleInfo[p.revealedRole].name})` : "")
+      : "";
+  });
+  const items = [
+    news.spared
+      ? `${name(news.spared)?.name} ist der Dorfdepp, bleibt am Leben und darf nicht mehr abstimmen.`
+      : list.length
+        ? `${night ? "Heute Nacht" : news.source === "day" ? "Vom Dorf abgewählt" : "Ausgeschieden"}: ${new Intl.ListFormat("de").format(list)}.`
+        : night
+          ? "Heute Nacht ist niemand gestorben."
+          : "Bei der Abstimmung ist niemand ausgeschieden.",
+  ];
+  if (night && pub.morning.bearGrowl) items.push("Der Bär brummt!");
+  if (night && pub.morning.ravenMark)
+    items.push(
+      `Der Rabe hat ${name(pub.morning.ravenMark)?.name} markiert: 2 Zusatzstimmen in der ersten Runde der nächsten Abstimmung.`,
+    );
+  return (
+    <section className="news" aria-live="polite">
+      <Eyebrow>{night ? "Am Morgen" : "Die letzte Entscheidung"}</Eyebrow>
+      {items.map((x) => (
+        <p key={x}>{x}</p>
+      ))}
+    </section>
   );
 }
 function Village({ v }: { v: View }) {
@@ -990,6 +1105,7 @@ function Village({ v }: { v: View }) {
               {p.revealedRole && (
                 <span className="small muted">
                   {roleInfo[p.revealedRole].name}
+                  {p.silenced ? " · ohne Stimme" : ""}
                 </span>
               )}
             </div>
@@ -1078,6 +1194,8 @@ function Moderator({
               · Heilung: {mod.nightDraft.heal ? "ja" : "nein"} · Gift:{" "}
               {mod.players.find((p) => p.id === mod.nightDraft.poisonTarget)
                 ?.name ?? "keines"}
+              {mod.nightDraft.ravenTarget &&
+                ` · Rabe: ${mod.players.find((p) => p.id === mod.nightDraft.ravenTarget)?.name}`}
             </p>
           </div>
         </div>

@@ -901,3 +901,41 @@ details[open] > summary::before {
 .header-meta .text-button {
   white-space: nowrap;
 }
+.phase-hero p.hero-call {
+  margin: 0;
+  max-width: 640px;
+  color: #b8bfc4;
+  font-size: 14px;
+}
+.phase-hero p.progress-line {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--gold-light);
+  font-size: 12px;
+  font-weight: 600;
+}
+.news {
+  margin: 0 0 18px;
+  padding: 16px 20px;
+  border: 1px solid #6b5a3c;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, #2a2418, #1d1a14);
+}
+.news .eyebrow {
+  margin: 0 0 6px;
+}
+.news p {
+  margin: 4px 0 0;
+  color: var(--gold-light);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.wolf-pack .warning {
+  margin: 8px 0;
+}

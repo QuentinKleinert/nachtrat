@@ -20,9 +20,19 @@ import {
   Heart,
   VolumeX,
   ShieldCheck,
+  Minus,
+  Info,
+  PawPrint,
+  Bird,
 } from "lucide-react";
 import type { Action, GameState, Player } from "../game/types";
-import { alive, getLegalTargets, teamOf } from "../game/rules";
+import {
+  alive,
+  getLegalTargets,
+  getNightSchedule,
+  teamOf,
+  voters,
+} from "../game/rules";
 import { roleInfo, nightNames } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
 import { NightStepPanel, TargetPicker } from "./NightStep";
@@ -130,6 +140,10 @@ export function ModeratorScreen({
                   <span>
                     {roleInfo[p.role].name}
                     {!p.alive ? " · ausgeschieden" : ""}
+                    {p.id === s.idiotRevealed ? " · enttarnt" : ""}
+                    {p.alive && p.role === "elder" && s.elderHit
+                      ? " · Leben verbraucht"
+                      : ""}
                   </span>
                 </div>
               </div>
@@ -191,6 +205,18 @@ export function ModeratorScreen({
                       ? "Gemischtes Paar-Team"
                       : "Paar nur verbunden"}
                   </span>
+                  <span>
+                    {s.config.wolfWin === "early"
+                      ? "Wölfe gewinnen vorzeitig"
+                      : "Wölfe gewinnen als Letzte"}
+                  </span>
+                  {s.config.mayorEnabled && (
+                    <span>
+                      {s.config.mayorVote === "double"
+                        ? "Bürgermeister: doppelte Stimme"
+                        : "Bürgermeister: Stichentscheid"}
+                    </span>
+                  )}
                 </div>
                 {s.config.mayorEnabled && !s.mayorId && (
                   <button
@@ -244,7 +270,24 @@ export function ModeratorScreen({
                     <span>Gifttrank</span>
                     <strong>{name(s.nightDraft.poisonTarget)}</strong>
                   </div>
+                  {getNightSchedule(s).some((x) => x.step === "raven") && (
+                    <div>
+                      <span>Rabe markiert</span>
+                      <strong>{name(s.nightDraft.ravenTarget)}</strong>
+                    </div>
+                  )}
                 </div>
+                {s.players.find((p) => p.id === s.nightDraft.wolfTarget)
+                  ?.role === "elder" &&
+                  !s.elderHit &&
+                  !s.nightDraft.heal &&
+                  s.nightDraft.guardTarget !== s.nightDraft.wolfTarget && (
+                    <p className="notice">
+                      <Info size={17} />
+                      Der Dorfälteste übersteht diesen ersten Angriff still. Er
+                      verliert dabei sein Extraleben.
+                    </p>
+                  )}
                 <p className="small muted">
                   Für eine Korrektur mit „Rückgängig“ bis zum betreffenden
                   Schritt zurückgehen. Spätere Entscheidungen werden dabei
@@ -285,15 +328,18 @@ export function ModeratorScreen({
                   <>
                     <h2>Öffentliche Ansage</h2>
                     <p className="lead">
-                      {s.resolution!.deaths.length
-                        ? s
-                            .resolution!.deaths.map((id) => {
-                              const p = s.players.find((x) => x.id === id)!;
-                              return `${p.name}${s.config.revealRoleOnDeath ? ` (${roleInfo[p.role].name})` : ""}`;
-                            })
-                            .join(", ")
-                        : "Niemand ist ausgeschieden."}
+                      {s.resolution!.spared
+                        ? `${name(s.resolution!.spared)} ist der Dorfdepp! ${name(s.resolution!.spared)} bleibt am Leben, darf aber nicht mehr abstimmen.`
+                        : s.resolution!.deaths.length
+                          ? s
+                              .resolution!.deaths.map((id) => {
+                                const p = s.players.find((x) => x.id === id)!;
+                                return `${p.name}${s.config.revealRoleOnDeath ? ` (${roleInfo[p.role].name})` : ""}`;
+                              })
+                              .join(", ")
+                          : "Niemand ist ausgeschieden."}
                     </p>
+                    {s.resolution!.source === "night" && <MorningNews s={s} />}
                     <p className="small muted">
                       Keine Todesursachen, verbrauchten Tränke oder Beziehungen
                       ansagen.
@@ -345,48 +391,64 @@ export function ModeratorScreen({
                   : "Lasst alle zu Wort kommen. Eine gute Frage verändert alles."}
               </p>
               <section className="action-panel discussion">
-                <TimerDisplay timer={s.timer} />
-                <div className="timer-actions">
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      send({
-                        type: "TIMER",
-                        operation: s.timer.endsAt === null ? "start" : "pause",
-                        now: Date.now(),
-                      })
-                    }
-                  >
-                    {s.timer.endsAt === null ? (
-                      <Play size={16} />
-                    ) : (
-                      <Pause size={16} />
-                    )}{" "}
-                    {s.timer.endsAt === null ? "Start / Fortsetzen" : "Pause"}
-                  </button>
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      send({ type: "TIMER", operation: "add", now: Date.now() })
-                    }
-                  >
-                    <Plus size={16} />1 Minute
-                  </button>
-                  <button
-                    className="text-button"
-                    onClick={() =>
-                      send({ type: "TIMER", operation: "end", now: Date.now() })
-                    }
-                  >
-                    <Square size={14} />
-                    Timer beenden
-                  </button>
-                </div>
-                <p className="small muted">
-                  Der Timer löst keine Abstimmung und keinen Tod aus.
-                </p>
+                <MorningNews s={s} />
+                {s.config.discussionSeconds > 0 && (
+                  <>
+                    <TimerDisplay timer={s.timer} />
+                    <div className="timer-actions">
+                      <button
+                        className="secondary"
+                        onClick={() =>
+                          send({
+                            type: "TIMER",
+                            operation:
+                              s.timer.endsAt === null ? "start" : "pause",
+                            now: Date.now(),
+                          })
+                        }
+                      >
+                        {s.timer.endsAt === null ? (
+                          <Play size={16} />
+                        ) : (
+                          <Pause size={16} />
+                        )}{" "}
+                        {s.timer.endsAt === null
+                          ? "Start / Fortsetzen"
+                          : "Pause"}
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() =>
+                          send({
+                            type: "TIMER",
+                            operation: "add",
+                            now: Date.now(),
+                          })
+                        }
+                      >
+                        <Plus size={16} />1 Minute
+                      </button>
+                      <button
+                        className="text-button"
+                        onClick={() =>
+                          send({
+                            type: "TIMER",
+                            operation: "end",
+                            now: Date.now(),
+                          })
+                        }
+                      >
+                        <Square size={14} />
+                        Timer beenden
+                      </button>
+                    </div>
+                    <p className="small muted">
+                      Der Timer löst keine Abstimmung und keinen Tod aus.
+                    </p>
+                  </>
+                )}
                 <div className="action-footer">
-                  <span>{alive(s).length} Stimmen im Dorf</span>
+                  <span>{voters(s).length} Stimmen im Dorf</span>
                   <button
                     className="primary"
                     onClick={() => send({ type: "START_VOTE" })}
@@ -616,6 +678,28 @@ export function ModeratorScreen({
     </div>
   );
 }
+function MorningNews({ s }: { s: GameState }) {
+  const raven = s.ravenMark
+    ? s.players.find((p) => p.id === s.ravenMark)?.name
+    : null;
+  if (!s.bearGrowl && !raven) return null;
+  return (
+    <div className="morning-news">
+      {s.bearGrowl && (
+        <p>
+          <PawPrint size={18} /> Der Bär brummt! Neben dem Bärenführer sitzt ein
+          Werwolf.
+        </p>
+      )}
+      {raven && (
+        <p>
+          <Bird size={18} /> Der Rabe hat {raven} markiert: 2 Zusatzstimmen in
+          der ersten Runde der nächsten Abstimmung.
+        </p>
+      )}
+    </div>
+  );
+}
 function HunterChoice({
   s,
   send,
@@ -701,11 +785,78 @@ function VotePanel({
   s: GameState;
   send: (a: Action) => boolean;
 }) {
+  const [mode, setMode] = useState<"count" | "each">("count");
   const [ballots, setBallots] = useState<Record<string, string>>({});
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [mayorChoice, setMayorChoice] = useState("");
   const [confirm, setConfirm] = useState(false);
   const v = s.vote!;
   const mayor = v.kind === "mayor";
-  const complete = alive(s).every((p) => ballots[p.id]);
+  const name = (id: string | null) =>
+    s.players.find((p) => p.id === id)?.name ?? "niemand";
+  const eligible = voters(s);
+  const candidates = alive(s).filter((p) => v.candidates.includes(p.id));
+  const double =
+    !mayor &&
+    s.config.mayorEnabled &&
+    s.config.mayorVote === "double" &&
+    !!s.mayorId;
+  const raven =
+    !mayor && !v.runoff && s.ravenMark && v.candidates.includes(s.ravenMark)
+      ? s.ravenMark
+      : null;
+  const counted = Object.values(counts).reduce((a, b) => a + b, 0);
+  const complete =
+    mode === "each"
+      ? eligible.every((p) => ballots[p.id])
+      : counted <= eligible.length;
+  const totals: Record<string, number> = {};
+  if (mode === "each") {
+    for (const id of Object.values(ballots))
+      if (id && id !== "none") totals[id] = (totals[id] ?? 0) + 1;
+    const own = s.mayorId ? ballots[s.mayorId] : "";
+    if (double && own && own !== "none") totals[own] += 1;
+  } else {
+    Object.assign(totals, counts);
+    if (double && mayorChoice)
+      totals[mayorChoice] = (totals[mayorChoice] ?? 0) + 1;
+  }
+  if (raven) totals[raven] = (totals[raven] ?? 0) + 2;
+  const max = Math.max(0, ...Object.values(totals));
+  const leaders = Object.keys(totals).filter((id) => totals[id] === max);
+  const bump = (id: string, d: number) =>
+    setCounts({ ...counts, [id]: Math.max(0, (counts[id] ?? 0) + d) });
+  const outcome = !max
+    ? "Niemand hat Stimmen. Es scheidet niemand aus."
+    : leaders.length === 1
+      ? mayor
+        ? `${name(leaders[0])} wird Bürgermeister.`
+        : `${name(leaders[0])} hat die meisten Stimmen.`
+      : `Gleichstand: ${leaders.map(name).join(", ")}. ${
+          !mayor && s.mayorId && !double
+            ? `${name(s.mayorId)} entscheidet als Bürgermeister.`
+            : v.runoff
+              ? mayor
+                ? "Das Amt bleibt vakant."
+                : "Niemand scheidet aus."
+              : "Es folgt eine Stichwahl."
+        }`;
+  const submit = () =>
+    mode === "each"
+      ? send({
+          type: "SUBMIT_VOTES",
+          ballots: Object.fromEntries(
+            Object.entries(ballots).map(([k, x]) => [
+              k,
+              x === "none" ? null : x,
+            ]),
+          ),
+        })
+      : send({
+          type: "SUBMIT_COUNTS",
+          counts,
+          mayorChoice: double ? mayorChoice || null : null,
+        });
   return (
     <>
       <Eyebrow>
@@ -719,48 +870,127 @@ function VotePanel({
       <p className="lead">
         {mayor
           ? "Jeder hat eine Stimme. Selbstwahl und Partnerwahl sind erlaubt."
-          : "Wählt eine andere lebende Person oder enthaltet euch. Ungültige Stimmen werden privat korrigiert."}
+          : "Alle zeigen gleichzeitig auf eine Person oder enthalten sich."}
         {v.runoff
           ? " In dieser einzigen Stichwahl sind nur die führenden Kandidaten wählbar."
           : ""}
       </p>
-      <section className="action-panel">
-        <div className="vote-grid">
-          {alive(s).map((p) => (
-            <label className="vote-row" key={p.id}>
-              <span>
-                <span className="seat">
-                  {String(p.seat + 1).padStart(2, "0")}
-                </span>
-                {p.name}
-              </span>
-              <select
-                aria-label={`Stimme von ${p.name}`}
-                value={ballots[p.id] ?? ""}
-                onChange={(e) =>
-                  setBallots({ ...ballots, [p.id]: e.target.value })
-                }
-              >
-                <option value="">Stimme erfassen …</option>
-                {getLegalTargets(
-                  s,
-                  mayor ? "mayor" : "day",
-                  p.id,
-                  v.candidates,
-                ).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-                <option value="none">Enthaltung</option>
-              </select>
-            </label>
-          ))}
+      <div className="segmented" role="group" aria-label="Stimmen erfassen">
+        <button
+          aria-pressed={mode === "count"}
+          onClick={() => setMode("count")}
+        >
+          Hände zählen
+        </button>
+        <button aria-pressed={mode === "each"} onClick={() => setMode("each")}>
+          Einzeln erfassen
+        </button>
+      </div>
+      {(raven || double || s.idiotRevealed) && (
+        <div className="vote-notes">
+          {raven && (
+            <p className="notice">
+              <Info size={17} />
+              {name(raven)} hat vom Raben 2 Zusatzstimmen. Sie werden
+              automatisch addiert.
+            </p>
+          )}
+          {double && (
+            <p className="notice">
+              <Crown size={17} />
+              Die Stimme von {name(s.mayorId)} zählt doppelt. Die Hand normal
+              mitzählen und unten die Zusatzstimme wählen.
+            </p>
+          )}
+          {s.idiotRevealed &&
+            alive(s).some((p) => p.id === s.idiotRevealed) && (
+              <p className="notice">
+                <Info size={17} />
+                {name(s.idiotRevealed)} ist als Dorfdepp enttarnt und stimmt
+                nicht mit ab.
+              </p>
+            )}
         </div>
+      )}
+      <section className="action-panel">
+        {mode === "count" ? (
+          <>
+            <div className="tally-grid">
+              {candidates.map((p) => (
+                <div className="tally-card" key={p.id}>
+                  <button
+                    className="tally-main"
+                    aria-label={`Stimme für ${p.name} zählen`}
+                    onClick={() => bump(p.id, 1)}
+                  >
+                    <span>{p.name}</span>
+                    <strong>{counts[p.id] ?? 0}</strong>
+                    {(totals[p.id] ?? 0) !== (counts[p.id] ?? 0) && (
+                      <small>gesamt {totals[p.id] ?? 0}</small>
+                    )}
+                  </button>
+                  <button
+                    className="tally-minus"
+                    aria-label={`Eine Stimme für ${p.name} abziehen`}
+                    disabled={!counts[p.id]}
+                    onClick={() => bump(p.id, -1)}
+                  >
+                    <Minus size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {double && (
+              <TargetPicker
+                label={`Zusatzstimme von ${name(s.mayorId)} geht an …`}
+                players={getLegalTargets(s, "day", s.mayorId!, v.candidates)}
+                value={mayorChoice}
+                onChange={setMayorChoice}
+                noneLabel="Enthaltung"
+              />
+            )}
+          </>
+        ) : (
+          <div className="vote-grid">
+            {eligible.map((p) => (
+              <label className="vote-row" key={p.id}>
+                <span>
+                  <span className="seat">
+                    {String(p.seat + 1).padStart(2, "0")}
+                  </span>
+                  {p.name}
+                </span>
+                <select
+                  aria-label={`Stimme von ${p.name}`}
+                  value={ballots[p.id] ?? ""}
+                  onChange={(e) =>
+                    setBallots({ ...ballots, [p.id]: e.target.value })
+                  }
+                >
+                  <option value="">Stimme erfassen …</option>
+                  {getLegalTargets(
+                    s,
+                    mayor ? "mayor" : "day",
+                    p.id,
+                    v.candidates,
+                  ).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                  <option value="none">Enthaltung</option>
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
         <div className="action-footer">
-          <span className="small muted">
-            {Object.keys(ballots).filter((id) => ballots[id]).length} /{" "}
-            {alive(s).length} Stimmen erfasst
+          <span className={counted > eligible.length ? "error" : "small muted"}>
+            {mode === "count"
+              ? counted > eligible.length
+                ? `${counted} Stimmen, aber nur ${eligible.length} Personen dürfen abstimmen.`
+                : `${counted} von ${eligible.length} Stimmen gezählt · Rest enthält sich`
+              : `${Object.keys(ballots).filter((id) => ballots[id]).length} / ${eligible.length} Stimmen erfasst`}
           </span>
           <button
             className="primary"
@@ -777,33 +1007,38 @@ function VotePanel({
           title="Abstimmung verbindlich auswerten?"
           onClose={() => setConfirm(false)}
         >
-          <div className="vote-review">
-            {alive(s).map((p) => (
-              <div key={p.id}>
-                <span>{p.name}</span>
-                <strong>
-                  {ballots[p.id] === "none"
-                    ? "Enthaltung"
-                    : s.players.find((t) => t.id === ballots[p.id])?.name}
-                </strong>
-              </div>
-            ))}
-          </div>
+          {mode === "each" ? (
+            <div className="vote-review">
+              {eligible.map((p) => (
+                <div key={p.id}>
+                  <span>{p.name}</span>
+                  <strong>
+                    {ballots[p.id] === "none"
+                      ? "Enthaltung"
+                      : name(ballots[p.id])}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="vote-review">
+              {Object.entries(totals)
+                .sort((a, b) => b[1] - a[1])
+                .map(([id, n]) => (
+                  <div key={id}>
+                    <span>{name(id)}</span>
+                    <strong>
+                      {n} {n === 1 ? "Stimme" : "Stimmen"}
+                    </strong>
+                  </div>
+                ))}
+            </div>
+          )}
+          <p className="lead">{outcome}</p>
           <button
             className="primary"
             onClick={() => {
-              if (
-                send({
-                  type: "SUBMIT_VOTES",
-                  ballots: Object.fromEntries(
-                    Object.entries(ballots).map(([k, v]) => [
-                      k,
-                      v === "none" ? null : v,
-                    ]),
-                  ),
-                })
-              )
-                setConfirm(false);
+              if (submit()) setConfirm(false);
             }}
           >
             Verbindlich bestätigen

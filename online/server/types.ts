@@ -6,10 +6,12 @@ import type {
   Role,
 } from "../src/game/types";
 
-export const ENGINE_VERSION = "nachtrat-local-cb38e29d-online-1";
-export const RULESET_VERSION = "nachtrat-2026-11-14";
+export const ENGINE_VERSION = "nachtrat-2026-12-09-online-2";
+export const RULESET_VERSION = "nachtrat-2026-12-09";
 export type Settings = Omit<Config, "names" | "moderator" | "moderatorPin"> & {
   mode: "auto" | "moderated";
+  /** "relaxed": ohne Zeitlimit, es geht weiter, sobald alle fertig sind. */
+  pace: "relaxed" | "timed";
   nightSeconds: number;
   voteSeconds: number;
 };
@@ -44,6 +46,12 @@ export interface WindowState {
   deadlineAt: number | null;
   paused: null | "manual" | "incomplete" | "moderator" | "version";
   remainingMs: number;
+  /** Hat dieses Fenster ein Zeitlimit? */
+  limit: boolean;
+  /** Frühestes Ende eines Nachtschritts ohne Zeitlimit (verdeckt Scheinaufrufe). */
+  earliestAt: number | null;
+  /** Alle haben abgestimmt: Auswertung nach kurzer Bedenkzeit. */
+  closingAt: number | null;
   ready: string[];
   actions: Record<string, Submission>;
 }

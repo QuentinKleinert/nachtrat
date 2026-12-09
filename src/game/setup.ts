@@ -7,6 +7,10 @@ export const specials: SpecialRole[] = [
   "thief",
   "bodyguard",
   "jester",
+  "elder",
+  "idiot",
+  "bearTamer",
+  "raven",
 ];
 export function defaultConfig(n = 8): Config {
   return {
@@ -20,6 +24,9 @@ export function defaultConfig(n = 8): Config {
     cupidMode: "mixed",
     revealRoleOnDeath: true,
     mayorEnabled: true,
+    mayorVote: "tiebreak",
+    wolfWin: "last",
+    cupidSelf: true,
     discussionSeconds: 240,
     moderatorPin: "",
   };
@@ -60,11 +67,15 @@ export function validateSetup(c: Config) {
       "Zu viele Rollenkarten: Reduziere Wölfe oder Spezialrollen. Jede mögliche Auslassung muss passen.",
     );
   if (
-    c.discussionSeconds < 60 ||
-    c.discussionSeconds > 600 ||
-    !Number.isInteger(c.discussionSeconds)
+    !Number.isInteger(c.discussionSeconds) ||
+    (c.discussionSeconds !== 0 &&
+      (c.discussionSeconds < 60 || c.discussionSeconds > 600))
   )
-    errors.push("Die Diskussion muss 1 bis 10 Minuten dauern.");
+    errors.push("Die Diskussion dauert 1 bis 10 Minuten oder ohne Timer.");
+  if (!["tiebreak", "double"].includes(c.mayorVote))
+    errors.push("Unbekannte Regel für den Bürgermeister.");
+  if (!["last", "early"].includes(c.wolfWin))
+    errors.push("Unbekannte Siegregel für die Wölfe.");
   if (c.moderatorPin && !/^\d{4,8}$/.test(c.moderatorPin))
     errors.push("Der optionale PIN besteht aus 4 bis 8 Ziffern.");
   if (n <= 6)

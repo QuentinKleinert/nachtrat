@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint src server api",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:local": "tsx server/local.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",

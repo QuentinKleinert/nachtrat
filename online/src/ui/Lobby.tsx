@@ -12,17 +12,8 @@ import {
 import type { View } from "../client";
 import type { Settings } from "../../server/types";
 import { roleInfo } from "../content/roles";
-import type { SpecialRole } from "../game/types";
+import { specials as roles } from "../game/setup";
 type Send = (type: string, payload?: Record<string, unknown>) => Promise<void>;
-const roles: SpecialRole[] = [
-  "seer",
-  "witch",
-  "hunter",
-  "cupid",
-  "thief",
-  "bodyguard",
-  "jester",
-];
 export function Lobby({
   v,
   send,
@@ -191,9 +182,15 @@ export function Lobby({
               : "Mit eurer Spielleitung."}
           </h2>
           <p className="small muted">
-            {pub.settings.wolfCount} Wölfe · {pub.settings.nightSeconds}{" "}
-            Sekunden pro Nachtphase · {pub.settings.discussionSeconds / 60}{" "}
-            Minuten Diskussion
+            {pub.settings.wolfCount}{" "}
+            {pub.settings.wolfCount === 1 ? "Wolf" : "Wölfe"} ·{" "}
+            {pub.settings.pace === "relaxed"
+              ? "ohne Zeitlimit"
+              : `${pub.settings.nightSeconds} Sekunden pro Nachtphase`}{" "}
+            ·{" "}
+            {pub.settings.discussionSeconds
+              ? `${pub.settings.discussionSeconds / 60} ${pub.settings.discussionSeconds === 60 ? "Minute" : "Minuten"} Diskussion`
+              : "Diskussion ohne Timer"}
           </p>
           <div className="chips">
             {pub.settings.specialRoles.map((r) => (
@@ -226,14 +223,17 @@ export function Lobby({
             />
           )}
           <details className="rules-note">
-            <summary>Wenn jemand nicht rechtzeitig bestätigt</summary>
+            <summary>Wenn jemand nicht mitkommt</summary>
             <p>
-              Die Partie pausiert neutral. Ihr könnt Zeit hinzufügen oder
-              ausdrücklich mit Standardaktionen fortsetzen: fehlende Stimmen
-              werden Enthaltungen, fehlende Rollenaktionen verfallen. Uneinige
-              Wölfe greifen niemanden an. Amor verbindet einmal zufällig zwei
-              Personen, falls keine Wahl bestätigt wurde. Bestätigte gültige
-              Aktionen bleiben erhalten.
+              {pub.settings.pace === "relaxed"
+                ? "Ohne Zeitlimit geht es weiter, sobald alle bestätigt haben. Nachts dauert jeder Schritt zufällig mindestens 8 bis 15 Sekunden, damit niemand an der Dauer etwas ablesen kann. Hängt es, kann die Organisation tagsüber nach 10 Sekunden und nachts nach 30 Sekunden „Nicht mehr warten“ wählen."
+                : "Mit Zeitlimit endet jede Nacht- und Wahlphase spätestens am Zeitende, ohne Pause. Abstimmungen enden früher, sobald alle abgestimmt haben."}{" "}
+              Wer fehlt, verzichtet: Fehlende Stimmen werden Enthaltungen,
+              fehlende Rollenaktionen verfallen. Bei den Wölfen zählt die
+              Mehrheit der bestätigten Wölfe, bei Gleichstand gibt es keinen
+              Angriff. Amor verbindet einmal zufällig zwei Personen, falls keine
+              Wahl bestätigt wurde. Rollenkarten, Jägerschuss und Nachfolge
+              haben nie ein Zeitlimit.
             </p>
           </details>
           {v.self.organizer && (
@@ -314,6 +314,21 @@ function SettingsForm({
             ))}
         </select>
       </label>
+      <label>
+        Tempo
+        <select
+          value={s.pace}
+          onChange={(e) => set("pace", e.target.value as Settings["pace"])}
+        >
+          <option value="relaxed">Entspannt · ohne Zeitlimit</option>
+          <option value="timed">Mit Zeitlimit</option>
+        </select>
+      </label>
+      <p className="small muted">
+        {s.pace === "relaxed"
+          ? "Es geht weiter, sobald alle fertig sind. Niemand wird gehetzt."
+          : "Nacht und Abstimmung enden spätestens am Zeitende. Wer fehlt, verzichtet."}
+      </p>
       <div className="form-pair">
         <label>
           Wölfe
@@ -326,38 +341,44 @@ function SettingsForm({
           />
         </label>
         <label>
-          Nachtphase (Sek.)
-          <input
-            type="number"
-            min={15}
-            max={90}
-            value={s.nightSeconds}
-            onChange={(e) => set("nightSeconds", +e.target.value)}
-          />
+          Diskussion
+          <select
+            value={s.discussionSeconds}
+            onChange={(e) => set("discussionSeconds", +e.target.value)}
+          >
+            <option value={0}>Ohne Timer</option>
+            {Array.from({ length: 10 }, (_, i) => (
+              <option key={i} value={(i + 1) * 60}>
+                {i + 1} {i ? "Minuten" : "Minute"}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
-      <div className="form-pair">
-        <label>
-          Diskussion (Min.)
-          <input
-            type="number"
-            min={1}
-            max={10}
-            value={s.discussionSeconds / 60}
-            onChange={(e) => set("discussionSeconds", +e.target.value * 60)}
-          />
-        </label>
-        <label>
-          Wahlzeit (Sek.)
-          <input
-            type="number"
-            min={30}
-            max={180}
-            value={s.voteSeconds}
-            onChange={(e) => set("voteSeconds", +e.target.value)}
-          />
-        </label>
-      </div>
+      {s.pace === "timed" && (
+        <div className="form-pair">
+          <label>
+            Nachtphase (Sek.)
+            <input
+              type="number"
+              min={15}
+              max={90}
+              value={s.nightSeconds}
+              onChange={(e) => set("nightSeconds", +e.target.value)}
+            />
+          </label>
+          <label>
+            Wahlzeit (Sek.)
+            <input
+              type="number"
+              min={30}
+              max={180}
+              value={s.voteSeconds}
+              onChange={(e) => set("voteSeconds", +e.target.value)}
+            />
+          </label>
+        </div>
+      )}
       <fieldset>
         <legend>Spezialrollen</legend>
         {roles.map((r) => (
@@ -378,24 +399,61 @@ function SettingsForm({
           </label>
         ))}
       </fieldset>
-      {(["omitOneSpecial", "mayorEnabled", "revealRoleOnDeath"] as const).map(
-        (k, i) => (
-          <label className="check-line" key={k}>
-            <input
-              type="checkbox"
-              checked={s[k]}
-              onChange={(e) => set(k, e.target.checked)}
-            />
-            {
-              [
-                "Eine Spezialrolle zufällig weglassen",
-                "Bürgermeister wählen",
-                "Rolle bei Tod aufdecken",
-              ][i]
+      {(
+        [
+          "omitOneSpecial",
+          "mayorEnabled",
+          "revealRoleOnDeath",
+          "cupidSelf",
+        ] as const
+      ).map((k, i) => (
+        <label className="check-line" key={k}>
+          <input
+            type="checkbox"
+            checked={s[k]}
+            onChange={(e) => set(k, e.target.checked)}
+          />
+          {
+            [
+              "Eine Spezialrolle zufällig weglassen",
+              "Bürgermeister wählen",
+              "Rolle bei Tod aufdecken",
+              "Amor darf sich selbst verlieben",
+            ][i]
+          }
+        </label>
+      ))}
+      {s.mayorEnabled && (
+        <label>
+          Stimme des Bürgermeisters
+          <select
+            value={s.mayorVote}
+            onChange={(e) =>
+              set("mayorVote", e.target.value as Settings["mayorVote"])
             }
-          </label>
-        ),
+          >
+            <option value="tiebreak">Entscheidet bei Gleichstand</option>
+            <option value="double">Zählt doppelt (offiziell)</option>
+          </select>
+        </label>
       )}
+      <label>
+        Wann gewinnen die Wölfe?
+        <select
+          value={s.wolfWin}
+          onChange={(e) =>
+            set("wolfWin", e.target.value as Settings["wolfWin"])
+          }
+        >
+          <option value="last">Nur noch Wölfe leben (offiziell)</option>
+          <option value="early">Dorf kann sie nicht mehr stoppen</option>
+        </select>
+      </label>
+      <p className="small muted">
+        {s.wolfWin === "last"
+          ? "Auch bei Gleichzahl wird weitergespielt."
+          : "Früher Sieg, wenn die Wölfe mindestens so viele Stimmen haben und weder Hexengift, Jäger, Rabe noch Bürgermeister-Stichentscheid das noch drehen können."}
+      </p>
       <label>
         Seherin erfährt
         <select

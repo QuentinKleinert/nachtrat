@@ -16,8 +16,8 @@ export const roleInfo: Record<
     timing: "Jede Nacht · nach dem Leibwächter",
     icon: "wolf",
     description:
-      "Einigt euch nachts auf eine lebende Person, die kein Wolf ist. Ohne Einigung gibt es keinen Angriff.",
-    goal: "Gewinne, wenn nur noch Mitglieder des normalen Wolfteams leben. Gleichzahl genügt nicht.",
+      "Einigt euch nachts auf eine lebende Person, die kein Wolf ist. Ohne Einigung zählt die Mehrheit, bei Gleichstand gibt es keinen Angriff.",
+    goal: "Gewinne mit dem Rudel. Je nach Hausregel, sobald nur noch Wölfe leben oder das Dorf euch nicht mehr aufhalten kann.",
   },
   villager: {
     name: "Dorfbewohner",
@@ -60,7 +60,7 @@ export const roleInfo: Record<
     timing: "Nur Nacht 1 · nach dem Dieb",
     icon: "heart",
     description:
-      "Verbinde zwei unterschiedliche Personen. Du darfst selbst dabei sein. Stirbt eine, stirbt die andere mit. Dein eigener Sieg ändert sich durch das Verkuppeln allein nicht.",
+      "Verbinde zwei unterschiedliche Personen. Je nach Hausregel darfst du selbst dabei sein. Stirbt eine, stirbt die andere mit. Dein eigener Sieg ändert sich durch das Verkuppeln allein nicht.",
     goal: "Du gewinnst mit dem Dorf, außer du gehörst selbst zu einem eigenständigen Paar-Team.",
   },
   thief: {
@@ -90,6 +90,42 @@ export const roleInfo: Record<
       "Gewinne allein, wenn du direkt durch die reguläre Tagesabstimmung ausscheidest. Andere Todesursachen zählen nicht. In einem eigenständigen Paar-Team ersetzt das Paarziel deinen Solosieg.",
     goal: "Im Modus „Nur verbunden“ bleibt dein Abstimmungssieg erhalten und hat nach allen Todesfolgen Vorrang, auch wenn dein Partner mitstirbt.",
   },
+  elder: {
+    name: "Dorfältester",
+    team: "Dorf",
+    timing: "Keine Nachtaktion",
+    icon: "hourglass",
+    description:
+      "Du bist zäh. Den ersten Wolfsangriff, der dich wirklich trifft, überlebst du still. Niemand erfährt davon. Gift, Jägerschuss und Abstimmung wirken sofort.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
+  idiot: {
+    name: "Dorfdepp",
+    team: "Dorf",
+    timing: "Keine Nachtaktion",
+    icon: "laugh",
+    description:
+      "Wählt das Dorf dich am Tag aus, wirst du enttarnt und bleibst am Leben. Ab dann darfst du nicht mehr abstimmen. Beim zweiten Mal scheidest du aus. Nachts bist du verwundbar wie alle.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
+  bearTamer: {
+    name: "Bärenführer",
+    team: "Dorf",
+    timing: "Jeden Morgen · automatisch",
+    icon: "paw",
+    description:
+      "Jeden Morgen brummt dein Bär für alle hörbar, wenn einer deiner beiden nächsten lebenden Sitznachbarn ein Werwolf ist. Sonst bleibt er still.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
+  raven: {
+    name: "Rabe",
+    team: "Dorf",
+    timing: "Jede Nacht · als Letztes",
+    icon: "bird",
+    description:
+      "Markiere nachts eine andere lebende Person oder verzichte. Am Morgen erfahren alle davon. Sie bekommt in der ersten Runde der nächsten Abstimmung zwei zusätzliche Stimmen.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
 };
 export const calls: Record<NightStep, string> = {
   thief:
@@ -105,6 +141,8 @@ export const calls: Record<NightStep, string> = {
     "Die Wölfe erwachen. Das Rudel einigt sich auf eine Person. Danach schließen alle Wölfe wieder die Augen.",
   witch:
     "Die Hexe erwacht und entscheidet über ihre verbliebenen Tränke. Danach schließt sie wieder die Augen.",
+  raven:
+    "Der Rabe erwacht und markiert eine verdächtige Person. Danach schließt er wieder die Augen.",
 };
 export const nightNames: Record<NightStep, string> = {
   thief: "Der Dieb",
@@ -114,4 +152,5 @@ export const nightNames: Record<NightStep, string> = {
   bodyguard: "Der Leibwächter",
   werewolf: "Die Wölfe",
   witch: "Die Hexe",
+  raven: "Der Rabe",
 };

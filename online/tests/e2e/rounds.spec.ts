@@ -68,20 +68,27 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
         "Bürgermeister wählen",
       ])
         await host.getByLabel(label, { exact: true }).uncheck();
-      await host.getByLabel("Nachtphase (Sek.)").fill("30");
-      await host.getByLabel("Wahlzeit (Sek.)").fill("35");
+      // Moderiert mit Zeitlimit, automatisch im entspannten Tempo.
+      await host
+        .getByLabel("Tempo")
+        .selectOption(moderated ? "timed" : "relaxed");
+      if (moderated) {
+        await host.getByLabel("Nachtphase (Sek.)").fill("30");
+        await host.getByLabel("Wahlzeit (Sek.)").fill("35");
+      }
       await button(host, "Einstellungen übernehmen").click();
       await expect(host.getByLabel("Spielmodus")).toHaveCount(0);
       for (const p of pages) await button(p, "Ich bin bereit").click();
       await button(host, "Partie starten").click();
+      await expect(
+        host.getByText(`0 von ${actors.length} haben ihre Karte gelesen`),
+      ).toBeVisible();
       await Promise.all(
         actors.map(async (p) => {
           await button(p, "Privat öffnen").click();
           await p.locator(".role-back").click();
+          await expect(p.getByText("Zum Verdecken antippen.")).toBeVisible();
           await button(p, "Verbindlich bestätigen").click();
-          await expect(
-            p.getByText("Vom Server bestätigt", { exact: false }),
-          ).toBeVisible();
         }),
       );
       const wolf = actors.find(
@@ -91,12 +98,13 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       expect(latest.get(host)?.moderator).toBeNull();
       if (moderated) {
         expect(latest.get(mod)?.private).toBeNull();
-        await button(mod, "Phase abschließen").click();
+        // Die Kartenausgabe endet von selbst, sobald alle gelesen haben.
         await button(mod, "Nacht beginnen").click();
       }
       await expect(
-        wolf.getByText("Alle lebenden Wölfe müssen", { exact: false }),
+        wolf.getByText("Einigt euch auf ein Ziel", { exact: false }),
       ).toBeVisible({ timeout: 75000 });
+      if (!moderated) await expect(host.getByText("IN RUHE", { exact: true })).toBeVisible();
       if (!moderated)
         await Promise.all(
           actors
@@ -117,6 +125,7 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await expect(button(host, "Abstimmung beginnen")).toBeVisible({
         timeout: 45000,
       });
+      await expect(host.getByText(/^Heute Nacht/)).toBeVisible();
       await button(host, "Abstimmung beginnen").click();
       await Promise.all(
         actors.map(async (p) => {
@@ -131,7 +140,7 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
           ).toBeVisible();
         }),
       );
-      if (moderated) await button(mod, "Phase abschließen").click();
+      // Alle haben abgestimmt: nach kurzer Bedenkzeit wird ausgewertet.
       await expect(
         host.getByRole("heading", { name: "Das Dorf gewinnt." }),
       ).toBeVisible({ timeout: 55000 });

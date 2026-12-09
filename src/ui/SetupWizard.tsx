@@ -352,7 +352,39 @@ export function SetupWizard({
               <p className="small muted">
                 {c.cupidMode === "mixed"
                   ? "Unterschiedliche Grundteams gewinnen als Paar ausschließlich, wenn beide als Einzige leben. Auch ein Jester hat dann nur das Paarziel."
-                  : "Ein Wolf und ein Dorfpartner können keinen gemeinsamen normalen Teamsieg erreichen. Der Jester behält seinen Solosieg."}
+                  : "Ein Wolf und ein Dorfpartner können keinen gemeinsamen normalen Teamsieg erreichen. Bleiben nur die beiden übrig, endet die Partie unentschieden."}
+              </p>
+              <label className="toggle-row">
+                <span>
+                  Amor darf sich selbst verlieben
+                  <small>Offizielle Regel: erlaubt.</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={c.cupidSelf}
+                  onChange={(e) => patch({ cupidSelf: e.target.checked })}
+                />
+              </label>
+              <label>
+                Wann gewinnen die Wölfe?
+                <select
+                  value={c.wolfWin}
+                  onChange={(e) =>
+                    patch({ wolfWin: e.target.value as Config["wolfWin"] })
+                  }
+                >
+                  <option value="last">
+                    Wenn nur noch Wölfe leben (offizielle Regel)
+                  </option>
+                  <option value="early">
+                    Sobald das Dorf sie nicht mehr aufhalten kann
+                  </option>
+                </select>
+              </label>
+              <p className="small muted">
+                {c.wolfWin === "last"
+                  ? "Auch bei Gleichzahl wird weitergespielt, bis kein Dorfmitglied mehr lebt."
+                  : "Die Wölfe gewinnen früher, wenn sie mindestens so viele Stimmen haben wie der Rest und keine Hexe mit Gift, kein Jäger, kein Rabe und kein Bürgermeister-Stichentscheid das noch drehen kann."}
               </p>
             </section>
             <section className="panel">
@@ -361,7 +393,8 @@ export function SetupWizard({
                 <span>
                   Bürgermeister wählen
                   <small>
-                    Eine normale Stimme, bei Gleichstand Stichentscheid.
+                    Ein Amt mit besonderer Stimme. Stirbt er, bestimmt er seinen
+                    Nachfolger.
                   </small>
                 </span>
                 <input
@@ -370,6 +403,26 @@ export function SetupWizard({
                   onChange={(e) => patch({ mayorEnabled: e.target.checked })}
                 />
               </label>
+              {c.mayorEnabled && (
+                <label>
+                  Stimme des Bürgermeisters
+                  <select
+                    value={c.mayorVote}
+                    onChange={(e) =>
+                      patch({
+                        mayorVote: e.target.value as Config["mayorVote"],
+                      })
+                    }
+                  >
+                    <option value="tiebreak">
+                      Eine Stimme, entscheidet bei Gleichstand
+                    </option>
+                    <option value="double">
+                      Zählt doppelt (offizielle Regel)
+                    </option>
+                  </select>
+                </label>
+              )}
               <label className="toggle-row">
                 <span>Rollen beim Tod offenlegen</span>
                 <input
@@ -388,9 +441,10 @@ export function SetupWizard({
                     patch({ discussionSeconds: Number(e.target.value) })
                   }
                 >
+                  <option value={0}>Ohne Timer</option>
                   {Array.from({ length: 10 }, (_, i) => (
                     <option key={i} value={(i + 1) * 60}>
-                      {i + 1} Minuten
+                      {i + 1} {i ? "Minuten" : "Minute"}
                     </option>
                   ))}
                 </select>
@@ -410,8 +464,14 @@ export function SetupWizard({
                 <span>Werwölfe</span>
               </div>
               <div>
-                <b>{c.discussionSeconds / 60}</b>
-                <span>Minuten Diskussion</span>
+                <b>{c.discussionSeconds ? c.discussionSeconds / 60 : "∞"}</b>
+                <span>
+                  {c.discussionSeconds
+                    ? c.discussionSeconds === 60
+                      ? "Minute Diskussion"
+                      : "Minuten Diskussion"
+                    : "Diskussion ohne Timer"}
+                </span>
               </div>
             </div>
             <h2>Der mögliche Rollenpool</h2>
@@ -452,14 +512,25 @@ export function SetupWizard({
                   ? "gemischt = eigenes Team"
                   : "nur verbunden"}
               </span>
-              <span>Bürgermeister: {c.mayorEnabled ? "an" : "aus"}</span>
+              <span>
+                Bürgermeister:{" "}
+                {!c.mayorEnabled
+                  ? "aus"
+                  : c.mayorVote === "double"
+                    ? "doppelte Stimme"
+                    : "Stichentscheid"}
+              </span>
+              {c.specialRoles.includes("cupid") && (
+                <span>Amor selbst verliebt: {c.cupidSelf ? "ja" : "nein"}</span>
+              )}
               <span>
                 Rollen beim Tod: {c.revealRoleOnDeath ? "offen" : "verdeckt"}
               </span>
             </div>
             <p className="small muted">
-              Wölfe gewinnen erst, wenn ausschließlich ihr Team lebt. Gleichzahl
-              allein beendet diese Hausvariante nicht.
+              {c.wolfWin === "last"
+                ? "Wölfe gewinnen erst, wenn ausschließlich ihr Team lebt. Gleichzahl allein beendet die Partie nicht."
+                : "Wölfe gewinnen vorzeitig, sobald das Dorf sie weder per Abstimmung noch durch eine Rolle mehr aufhalten kann."}
             </p>
           </section>
         )}

@@ -31,6 +31,10 @@ export function partner(s: GameCore, id: string) {
 export function actor(s: GameCore, role: string) {
   return s.players.find((p) => p.alive && p.role === role);
 }
+/** Lebende Personen mit Stimmrecht. Ein enthüllter Dorfdepp stimmt nicht mehr ab. */
+export function voters(s: GameCore) {
+  return alive(s).filter((p) => p.id !== s.idiotRevealed);
+}
 export type TargetAction =
   | "seer"
   | "bodyguard"
@@ -40,6 +44,7 @@ export type TargetAction =
   | "day"
   | "mayor"
   | "cupid"
+  | "raven"
   | "successor"
   | "mayorDecision";
 export function getLegalTargets(
@@ -58,7 +63,10 @@ export function getLegalTargets(
           (w) => w.role === "werewolf" && partner(s, w.id) === p.id,
         )
       );
-    if (action === "seer") return p.id !== a;
+    if (action === "seer" || action === "raven") return p.id !== a;
+    if (action === "cupid") return s.config.cupidSelf !== false || p.id !== a;
+    if (action === "successor" || action === "mayor")
+      return p.id !== s.idiotRevealed;
     if (action === "bodyguard") return p.id !== s.guardPreviousTarget;
     if (action === "hunter" || action === "day")
       return p.id !== a && p.id !== partner(s, a ?? "");
@@ -75,6 +83,7 @@ const order: NightStep[] = [
   "bodyguard",
   "werewolf",
   "witch",
+  "raven",
 ];
 export function getNightSchedule(s: GameCore) {
   return order
@@ -83,14 +92,8 @@ export function getNightSchedule(s: GameCore) {
         return false;
       if (step === "werewolf") return true;
       if (step === "lovers")
-        return (
-          !!s.lovers ||
-          s.config.specialRoles.includes("cupid")
-        );
-      return (
-        !!actor(s, step) ||
-        s.config.specialRoles.includes(step)
-      );
+        return !!s.lovers || s.config.specialRoles.includes("cupid");
+      return !!actor(s, step) || s.config.specialRoles.includes(step);
     })
     .map((step) => ({
       step,
@@ -127,8 +130,13 @@ export function resolveNight(d: NightDraft, s: GameCore) {
   const add = (id: string, cause: Cause) => {
     deaths[id] = [...(deaths[id] ?? []), cause];
   };
-  if (d.wolfTarget && d.guardTarget !== d.wolfTarget && !d.heal)
-    add(d.wolfTarget, "wolf_attack");
+  let elderHit = s.elderHit;
+  if (d.wolfTarget && d.guardTarget !== d.wolfTarget && !d.heal) {
+    const victim = s.players.find((p) => p.id === d.wolfTarget);
+    // Der Dorfälteste übersteht den ersten Wolfsangriff, der ihn wirklich trifft.
+    if (victim?.role === "elder" && !elderHit) elderHit = true;
+    else add(d.wolfTarget, "wolf_attack");
+  }
   if (d.poisonTarget) add(d.poisonTarget, "witch_poison");
   return {
     deaths,
@@ -137,7 +145,20 @@ export function resolveNight(d: NightDraft, s: GameCore) {
       poison: s.potions.poison && !d.poisonTarget,
     },
     guardPreviousTarget: d.guardTarget,
+    elderHit,
+    ravenMark: d.ravenTarget ?? null,
   };
+}
+/** Brummt der Bär? Er brummt, wenn ein direkter lebender Sitznachbar ein Werwolf ist. */
+export function bearGrowl(s: GameCore): boolean | null {
+  const tamer = s.players.find((p) => p.alive && p.role === "bearTamer");
+  if (!tamer) return null;
+  const ring = [...alive(s)].sort((a, b) => a.seat - b.seat);
+  if (ring.length < 2) return false;
+  const i = ring.findIndex((p) => p.id === tamer.id);
+  const left = ring[(i - 1 + ring.length) % ring.length];
+  const right = ring[(i + 1) % ring.length];
+  return left.role === "werewolf" || right.role === "werewolf";
 }
 export function applyDeaths(
   s: GameCore,
@@ -209,6 +230,7 @@ export function startResolution(
     hunters: [],
     announced: false,
     jesterWinner: null,
+    spared: null,
     returnPhase,
   };
   s.phase = "resolution";
@@ -286,7 +308,79 @@ export function evaluateVictory(
       reason:
         "Nur der neutrale Jester lebt. Überleben allein erfüllt sein Siegziel nicht.",
     };
+  if (
+    living.length === 2 &&
+    s.lovers?.every((id) => living.some((p) => p.id === id)) &&
+    !pairTeam(s)
+  )
+    return {
+      kind: "draw",
+      winners: [],
+      reason:
+        "Nur noch das verbundene Liebespaar lebt. Keiner darf den anderen ausschalten, also endet die Partie unentschieden.",
+    };
+  if (s.config.wolfWin === "early" && wolvesUnstoppable(s))
+    return {
+      kind: "wolves",
+      winners: winners("wolves"),
+      reason:
+        "Die Wölfe sind mindestens so viele wie der Rest des Dorfes, und keine lebende Rolle kann das noch drehen. Auch verstorbene Wölfe gewinnen mit.",
+    };
   return null;
+}
+/**
+ * Hausregel „Wölfe gewinnen vorzeitig“: Das Dorf kann keinen Wolf mehr
+ * entfernen. Weder per Abstimmung noch durch Gift, Jägerschuss oder Raben.
+ */
+export function wolvesUnstoppable(s: GameCore): boolean {
+  const living = alive(s);
+  const wolves = living.filter((p) => teamOf(s, p) === "wolves");
+  const others = living.filter((p) => teamOf(s, p) !== "wolves");
+  if (!wolves.length || !others.length) return false;
+  const pair = s.lovers?.map((id) => s.players.find((p) => p.id === id)!);
+  if (pair?.every((p) => p.alive) && baseTeam(pair[0]) !== baseTeam(pair[1]))
+    return false;
+  if (others.some((p) => p.role === "witch" && s.potions.poison)) return false;
+  if (others.some((p) => p.role === "hunter" && !s.hunterUsed.includes(p.id)))
+    return false;
+  if (others.some((p) => p.role === "raven")) return false;
+  const double = s.config.mayorEnabled && s.config.mayorVote === "double";
+  const power = (group: Player[]) =>
+    group.filter((p) => p.id !== s.idiotRevealed).length +
+    (double && group.some((p) => p.id === s.mayorId) ? 1 : 0);
+  const village = power(others),
+    pack = power(wolves);
+  if (village > pack) return false;
+  if (village === pack && !double && others.some((p) => p.id === s.mayorId))
+    return false;
+  return true;
+}
+/** Zusätzliche Stimmen durch Raben und doppelte Bürgermeisterstimme. */
+function addExtras(
+  s: GameCore,
+  counts: Record<string, number>,
+  mayorChoice: string | null,
+) {
+  const v = s.vote!;
+  if (
+    v.kind === "day" &&
+    s.config.mayorEnabled &&
+    s.config.mayorVote === "double" &&
+    s.mayorId &&
+    mayorChoice
+  )
+    counts[mayorChoice] = (counts[mayorChoice] ?? 0) + 1;
+  if (
+    v.kind === "day" &&
+    !v.runoff &&
+    s.ravenMark &&
+    v.candidates.includes(s.ravenMark) &&
+    alive(s).some((p) => p.id === s.ravenMark)
+  )
+    counts[s.ravenMark] = (counts[s.ravenMark] ?? 0) + 2;
+  const max = Math.max(0, ...Object.values(counts));
+  const leaders = Object.keys(counts).filter((id) => counts[id] === max);
+  return { counts, leaders };
 }
 export function resolveVote(
   ballots: Record<string, string | null>,
@@ -294,15 +388,18 @@ export function resolveVote(
 ) {
   const v = s.vote;
   if (!v) throw Error("Keine offene Abstimmung.");
+  const allowed = voters(s);
   if (
-    Object.keys(ballots).length !== alive(s).length ||
-    alive(s).some((p) => !Object.hasOwn(ballots, p.id))
+    Object.keys(ballots).length !== allowed.length ||
+    allowed.some((p) => !Object.hasOwn(ballots, p.id))
   )
-    throw Error("Erfasse für jede lebende Person eine Stimme oder Enthaltung.");
+    throw Error(
+      "Erfasse für jede stimmberechtigte Person eine Stimme oder Enthaltung.",
+    );
   const counts: Record<string, number> = {};
   for (const [voter, target] of Object.entries(ballots)) {
-    if (!alive(s).some((p) => p.id === voter))
-      throw Error("Nur lebende Personen dürfen abstimmen.");
+    if (!allowed.some((p) => p.id === voter))
+      throw Error("Nur stimmberechtigte lebende Personen dürfen abstimmen.");
     if (target === null) continue;
     if (
       !getLegalTargets(
@@ -315,9 +412,40 @@ export function resolveVote(
       throw Error("Eine Stimme ist nicht zulässig. Bitte privat korrigieren.");
     counts[target] = (counts[target] ?? 0) + 1;
   }
-  const max = Math.max(0, ...Object.values(counts));
-  const leaders = Object.keys(counts).filter((id) => counts[id] === max);
-  return { counts, leaders };
+  return addExtras(s, counts, s.mayorId ? (ballots[s.mayorId] ?? null) : null);
+}
+/** Schnellzählung am Laptop: Stimmen je Kandidat statt je Person. */
+export function resolveCounts(
+  raw: Record<string, number>,
+  mayorChoice: string | null | undefined,
+  s: GameCore,
+) {
+  const v = s.vote;
+  if (!v) throw Error("Keine offene Abstimmung.");
+  const counts: Record<string, number> = {};
+  let total = 0;
+  for (const [id, n] of Object.entries(raw)) {
+    if (!Number.isInteger(n) || n < 0) throw Error("Ungültige Stimmenzahl.");
+    if (!n) continue;
+    if (!v.candidates.includes(id) || !alive(s).some((p) => p.id === id))
+      throw Error("Eine Stimme gilt einer Person, die nicht wählbar ist.");
+    counts[id] = n;
+    total += n;
+  }
+  if (total > voters(s).length)
+    throw Error(
+      `Es gibt nur ${voters(s).length} Stimmen. Bitte die Zählung prüfen.`,
+    );
+  if (
+    mayorChoice &&
+    (v.kind !== "day" ||
+      !s.mayorId ||
+      !getLegalTargets(s, "day", s.mayorId, v.candidates).some(
+        (p) => p.id === mayorChoice,
+      ))
+  )
+    throw Error("Die Bürgermeisterstimme ist nicht zulässig.");
+  return addExtras(s, counts, mayorChoice ?? null);
 }
 export function toPublicView(s: GameCore) {
   return {
@@ -329,6 +457,9 @@ export function toPublicView(s: GameCore) {
       name: p.name,
       alive: p.alive,
       mayor: p.id === s.mayorId,
+      ...(p.id === s.idiotRevealed
+        ? { silenced: true, revealedRole: roleInfo[p.role].name }
+        : {}),
       ...(!p.alive && s.config.revealRoleOnDeath
         ? { revealedRole: roleInfo[p.role].name }
         : {}),
@@ -343,8 +474,17 @@ export function toPublicView(s: GameCore) {
             : {}),
         };
       }) ?? [],
-    timer: { ...s.timer },
+    timer: { ...s.timer, enabled: s.config.discussionSeconds > 0 },
     lastVote: s.lastVote.map((x) => ({ ...x })),
+    morning: {
+      bearGrowl: s.bearGrowl === true,
+      ravenMark: s.ravenMark
+        ? (s.players.find((p) => p.id === s.ravenMark && p.alive)?.name ?? null)
+        : null,
+      spared: s.resolution?.spared
+        ? s.players.find((p) => p.id === s.resolution!.spared)!.name
+        : null,
+    },
   };
 }
 export type PublicView = ReturnType<typeof toPublicView>;

@@ -9,6 +9,7 @@ import {
   hash,
   applyCommand,
   advanceIfDue,
+  normalizeRoom,
 } from "./model";
 import { snapshot, notifications } from "./views";
 import type { Room, Envelope } from "./types";
@@ -89,6 +90,7 @@ export class GameService {
         "Raum nicht gefunden oder nach 24 Stunden Inaktivität abgelaufen.",
         404,
       );
+    normalizeRoom(r.room);
     return r;
   }
   async create(auth: string, name: string, command: string) {

@@ -70,7 +70,7 @@ export function NightStepPanel({
   const pName = (id: string | null | undefined) =>
     s.players.find((p) => p.id === id)?.name ?? "niemand";
   const witch = witchInformation(s);
-  const isSimple = ["seer", "bodyguard", "werewolf"].includes(step);
+  const isSimple = ["seer", "bodyguard", "werewolf", "raven"].includes(step);
   const ready =
     item.phantom ||
     step === "lovers" ||
@@ -156,16 +156,25 @@ export function NightStepPanel({
               <TargetPicker
                 players={getLegalTargets(
                   s,
-                  step as "seer" | "bodyguard" | "werewolf",
+                  step as "seer" | "bodyguard" | "werewolf" | "raven",
                 )}
                 value={target}
                 onChange={setTarget}
                 noneLabel={
                   step === "werewolf"
                     ? "Keine Einigung – kein Angriff"
-                    : "Diese Nacht aussetzen"
+                    : step === "raven"
+                      ? "Niemanden markieren"
+                      : "Diese Nacht aussetzen"
                 }
               />
+            )}
+            {step === "raven" && (
+              <p className="small muted">
+                Die markierte Person wird am Morgen öffentlich genannt und
+                bekommt in der ersten Runde der nächsten Abstimmung zwei
+                zusätzliche Stimmen.
+              </p>
             )}
             {step === "bodyguard" && (
               <p className="small muted">
@@ -333,7 +342,11 @@ export function NightStepPanel({
                     ? `Heilung: ${heal ? "einsetzen" : "behalten"}. Gift: ${poison === "none" ? "behalten" : pName(poison)}.`
                     : step === "lovers"
                       ? "Das Paar wurde privat informiert und schließt die Augen."
-                      : `Ziel: ${target === "none" ? "keine Aktion" : pName(target)}.`}
+                      : step === "raven"
+                        ? target === "none"
+                          ? "Der Rabe markiert niemanden."
+                          : `Der Rabe markiert ${pName(target)}.`
+                        : `Ziel: ${target === "none" ? "keine Aktion" : pName(target)}.`}
           </p>
           {step === "bodyguard" && target === "none" && !item.phantom && (
             <p className="warning">

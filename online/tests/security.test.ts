@@ -137,8 +137,15 @@ describe("Postgres authority and privacy", () => {
       payload: { choice: {} },
     });
     const c = await service.view(accounts[2], roomId);
-    expect(c.public.publicRevision).toBe(b.public.publicRevision);
-    expect(c.viewRevision).toBe(b.viewRevision);
+    // Während der Kartenausgabe zählt nur der öffentliche Fortschritt mit.
+    const strip = (x: Snapshot) => ({
+      ...x,
+      viewRevision: null,
+      serverNow: 0,
+      public: { ...x.public, publicRevision: null, progress: null },
+    });
+    expect(c.public.progress!.done).toBe(b.public.progress!.done + 1);
+    expect(strip(c)).toEqual(strip(b));
   });
   it("A16 recovery rotates the credential and revokes old account access", async () => {
     const issued = await service.recovery(accounts[1], roomId, randomUUID());
@@ -228,6 +235,6 @@ it("nimmt die gleichzeitigen Bestätigungen einer vollen Runde an", async () => 
     people.map((person) => service.view(person, id)),
   );
   expect(views).toHaveLength(18);
-  for (const view of views)
-    expect(view.ownAction).toMatchObject({ confirmed: true, version: 1 });
+  // Die Kartenausgabe endet erst, wenn wirklich alle 18 bestätigt haben.
+  for (const view of views) expect(view.public.phase).not.toBe("deal");
 });

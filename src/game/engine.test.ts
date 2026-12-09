@@ -249,12 +249,14 @@ describe("Nacht und gültige Ziele", () => {
     const s = fixture();
     s.config.omitOneSpecial = false;
     s.round = 2;
-    const before = getNightSchedule(s).map(item=>item.call);
-    s.players.find(p=>p.role==="seer")!.alive=false;
-    expect(getNightSchedule(s).map(item=>item.call)).toEqual(before);
-    expect(getNightSchedule(s).find(item=>item.step==="seer")?.phantom).toBe(true);
-    s.players.find(p=>p.role==="seer")!.role="villager";
-    expect(getNightSchedule(s).map(item=>item.call)).toEqual(before);
+    const before = getNightSchedule(s).map((item) => item.call);
+    s.players.find((p) => p.role === "seer")!.alive = false;
+    expect(getNightSchedule(s).map((item) => item.call)).toEqual(before);
+    expect(
+      getNightSchedule(s).find((item) => item.step === "seer")?.phantom,
+    ).toBe(true);
+    s.players.find((p) => p.role === "seer")!.role = "villager";
+    expect(getNightSchedule(s).map((item) => item.call)).toEqual(before);
   });
   it("T05 – Scheinaufrufe klingen identisch und erzeugen keine Aktionen", () => {
     let s = fixture(["werewolf", "witch", "hunter"]);
@@ -553,6 +555,7 @@ describe("Stabilität und Speicherung", () => {
       [
         "deaths",
         "lastVote",
+        "morning",
         "nightCall",
         "phase",
         "players",
@@ -610,5 +613,277 @@ describe("Stabilität und Speicherung", () => {
     cmd(s, { type: "CONFIRM_NIGHT" });
     expect(s).toEqual(before);
     expect(() => cmd(s, { type: "START_VOTE" })).toThrow("Phase");
+  });
+});
+
+describe("Neue Hausregeln", () => {
+  function dayVote(s: GameState) {
+    s.phase = "dayDiscussion";
+    return cmd(s, { type: "START_VOTE" });
+  }
+  it("Bürgermeister mit doppelter Stimme: kein Stichentscheid, sondern Stichwahl", () => {
+    let s = fixture();
+    s.config.mayorVote = "double";
+    s.mayorId = "7";
+    s = dayVote(s);
+    const votes = {
+      "0": "1",
+      "1": "0",
+      "2": "0",
+      "3": "1",
+      "4": null,
+      "5": null,
+      "6": null,
+      "7": "1",
+    };
+    expect(resolveVote(votes, s).counts).toEqual({ "0": 2, "1": 4 });
+    s = cmd(s, { type: "SUBMIT_VOTES", ballots: { ...votes, "7": null } });
+    expect(s.phase).toBe("dayVote");
+    expect(s.vote!.runoff).toBe(true);
+  });
+  it("Schnellzählung: Gleichstand mit Bürgermeister, zu viele Stimmen abgewiesen", () => {
+    let s = fixture();
+    s.mayorId = "7";
+    s = dayVote(s);
+    expect(() =>
+      cmd(s, { type: "SUBMIT_COUNTS", counts: { "0": 5, "1": 4 } }),
+    ).toThrow("nur 8 Stimmen");
+    expect(() =>
+      cmd(s, { type: "SUBMIT_COUNTS", counts: { "0": -1 } }),
+    ).toThrow();
+    s = cmd(s, { type: "SUBMIT_COUNTS", counts: { "0": 3, "1": 3, "2": 1 } });
+    expect(s.phase).toBe("mayorDecision");
+    expect(s.lastVote).toContainEqual({ name: "Anna", count: 3 });
+    s = cmd(s, { type: "MAYOR_DECISION", target: "1" });
+    expect(s.players[1].alive).toBe(false);
+  });
+  it("Schnellzählung mit doppelter Bürgermeisterstimme entscheidet", () => {
+    let s = fixture();
+    s.config.mayorVote = "double";
+    s.mayorId = "7";
+    s = dayVote(s);
+    expect(() =>
+      cmd(s, { type: "SUBMIT_COUNTS", counts: { "0": 3 }, mayorChoice: "7" }),
+    ).toThrow("Bürgermeisterstimme");
+    s = cmd(s, {
+      type: "SUBMIT_COUNTS",
+      counts: { "0": 3, "1": 3 },
+      mayorChoice: "1",
+    });
+    expect(s.players[1].alive).toBe(false);
+  });
+  it("Wölfe gewinnen vorzeitig nur, wenn das Dorf nichts mehr drehen kann", () => {
+    const s = liveOnly(
+      fixture([
+        "werewolf",
+        "werewolf",
+        "villager",
+        "villager",
+        "witch",
+        "hunter",
+      ]),
+      ["0", "1", "2", "3"],
+    );
+    expect(evaluateVictory(s)).toBeNull();
+    s.config.wolfWin = "early";
+    expect(evaluateVictory(s)?.kind).toBe("wolves");
+    expect(evaluateVictory(s)?.winners.sort()).toEqual(["0", "1"]);
+    s.mayorId = "2";
+    expect(evaluateVictory(s)).toBeNull();
+    s.config.mayorVote = "double";
+    expect(evaluateVictory(s)).toBeNull();
+    s.mayorId = "0";
+    expect(evaluateVictory(s)?.kind).toBe("wolves");
+    s.mayorId = null;
+    liveOnly(s, ["0", "1", "2", "4"]);
+    expect(evaluateVictory(s)).toBeNull();
+    s.potions.poison = false;
+    expect(evaluateVictory(s)?.kind).toBe("wolves");
+    liveOnly(s, ["0", "1", "2", "5"]);
+    expect(evaluateVictory(s)).toBeNull();
+    s.hunterUsed.push("5");
+    expect(evaluateVictory(s)?.kind).toBe("wolves");
+    liveOnly(s, ["0", "2", "3"]);
+    expect(evaluateVictory(s)).toBeNull();
+  });
+  it("Vorzeitiger Wolfssieg wartet bei gemischtem Liebespaar", () => {
+    const s = liveOnly(fixture(["werewolf", "villager", "villager"]), [
+      "0",
+      "1",
+    ]);
+    s.config.wolfWin = "early";
+    s.config.cupidMode = "linked";
+    s.lovers = ["0", "2"];
+    expect(evaluateVictory(s)?.kind).toBe("wolves");
+    liveOnly(s, ["0", "2"]);
+    expect(evaluateVictory(s)?.kind).toBe("draw");
+  });
+  it("Verbundenes gemischtes Paar als letzte zwei endet unentschieden", () => {
+    const s = liveOnly(fixture(["werewolf", "villager", "villager"]), [
+      "0",
+      "1",
+    ]);
+    s.config.cupidMode = "linked";
+    s.lovers = ["0", "1"];
+    expect(evaluateVictory(s)).toMatchObject({ kind: "draw", winners: [] });
+    s.config.cupidMode = "mixed";
+    expect(evaluateVictory(s)?.kind).toBe("lovers");
+  });
+  it("Amor darf sich je nach Hausregel selbst wählen", () => {
+    const s = fixture(["werewolf", "cupid"]);
+    expect(getLegalTargets(s, "cupid").map((p) => p.id)).toContain("1");
+    s.config.cupidSelf = false;
+    expect(getLegalTargets(s, "cupid").map((p) => p.id)).not.toContain("1");
+    s.phase = "night";
+    s.round = 1;
+    s.nightStep = "cupid";
+    expect(() =>
+      cmd(s, {
+        type: "NIGHT_ACTION",
+        step: "cupid",
+        target: "1",
+        secondTarget: "2",
+      }),
+    ).toThrow();
+  });
+  it("Diskussion ohne Timer ist gültig, krumme Zeiten nicht", () => {
+    expect(validateSetup(cfg({ discussionSeconds: 0 })).errors).toEqual([]);
+    expect(
+      validateSetup(cfg({ discussionSeconds: 30 })).errors.join(),
+    ).toContain("ohne Timer");
+  });
+  it("Alte Spielstände ohne neue Felder werden mit Standardwerten geladen", () => {
+    const s = createGame(cfg(), seededRandom(3)) as unknown as Record<
+      string,
+      unknown
+    >;
+    const old = structuredClone(s) as Record<string, Record<string, unknown>>;
+    for (const key of ["mayorVote", "wolfWin", "cupidSelf"])
+      delete old.config[key];
+    for (const key of ["elderHit", "idiotRevealed", "ravenMark", "bearGrowl"])
+      delete (old as Record<string, unknown>)[key];
+    delete old.nightDraft.ravenTarget;
+    const loaded = parseGame(JSON.stringify(old));
+    expect(loaded.config.mayorVote).toBe("tiebreak");
+    expect(loaded.config.wolfWin).toBe("last");
+    expect(loaded.config.cupidSelf).toBe(true);
+    expect(loaded.elderHit).toBe(false);
+    expect(loaded.nightDraft.ravenTarget).toBeNull();
+  });
+});
+describe("Neue Rollen", () => {
+  it("Dorfältester übersteht den ersten echten Wolfsangriff still", () => {
+    let s = fixture(["werewolf", "witch", "elder", "bodyguard"]);
+    s.nightDraft = { ...emptyNight(), wolfTarget: "2", guardTarget: "2" };
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.elderHit).toBe(false);
+    s = finish(s);
+    s.phase = "nightReview";
+    s.nightDraft = { ...emptyNight(), wolfTarget: "2" };
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.resolution!.deaths).toEqual([]);
+    expect(s.elderHit).toBe(true);
+    s = finish(s);
+    s.phase = "nightReview";
+    s.nightDraft = { ...emptyNight(), wolfTarget: "2" };
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.resolution!.deaths).toEqual(["2"]);
+  });
+  it("Gift tötet den Dorfältesten sofort", () => {
+    const s = fixture(["werewolf", "witch", "elder"]);
+    expect(
+      resolveNight({ ...emptyNight(), poisonTarget: "2" }, s).deaths,
+    ).toEqual({ "2": ["witch_poison"] });
+  });
+  it("Dorfdepp überlebt die erste Abwahl, verliert die Stimme und das Amt", () => {
+    let s = fixture(["werewolf", "idiot"]);
+    s.mayorId = "1";
+    s.phase = "dayDiscussion";
+    s = cmd(s, { type: "START_VOTE" });
+    const all = (target: string | null) =>
+      Object.fromEntries(
+        s.players
+          .filter((p) => p.alive && p.id !== s.idiotRevealed)
+          .map((p) => [p.id, p.id === target ? "0" : target]),
+      );
+    s = cmd(s, { type: "SUBMIT_VOTES", ballots: all("1") });
+    expect(s.players[1].alive).toBe(true);
+    expect(s.idiotRevealed).toBe("1");
+    expect(s.resolution!.spared).toBe("1");
+    expect(toPublicView(s).morning.spared).toBe("Ben");
+    expect(toPublicView(s).players[1]).toMatchObject({ silenced: true });
+    s = finish(s);
+    expect(s.phase).toBe("succession");
+    expect(getLegalTargets(s, "successor").map((p) => p.id)).not.toContain("1");
+    s = cmd(s, { type: "SUCCESSOR", target: "2" });
+    s.phase = "dayDiscussion";
+    s = cmd(s, { type: "START_VOTE" });
+    expect(() => resolveVote({ ...all(null), "1": null }, s)).toThrow();
+    s = cmd(s, { type: "SUBMIT_VOTES", ballots: all("1") });
+    expect(s.players[1].alive).toBe(false);
+  });
+  it("Bärenführer: Bär brummt bei lebendem Wolf als Nachbar", () => {
+    let s = fixture(["villager", "bearTamer", "villager", "werewolf"]);
+    s.nightDraft = emptyNight();
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.bearGrowl).toBe(false);
+    expect(toPublicView(s).morning.bearGrowl).toBe(false);
+    s = finish(s);
+    s.phase = "nightReview";
+    s.nightDraft = { ...emptyNight(), wolfTarget: "2" };
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.bearGrowl).toBe(true);
+    expect(toPublicView(s).morning.bearGrowl).toBe(true);
+    s = finish(s);
+    s.phase = "nightIntro";
+    s = cmd(s, { type: "BEGIN_NIGHT" });
+    expect(s.bearGrowl).toBeNull();
+  });
+  it("Rabe markiert nachts, zwei Zusatzstimmen nur in der ersten Runde", () => {
+    let s = fixture(["werewolf", "raven"]);
+    s.round = 2;
+    s.phase = "night";
+    s.nightStep = "raven";
+    expect(getNightSchedule(s).at(-1)?.step).toBe("raven");
+    expect(() =>
+      cmd(s, { type: "NIGHT_ACTION", step: "raven", target: "1" }),
+    ).toThrow();
+    s = cmd(s, { type: "NIGHT_ACTION", step: "raven", target: "3" });
+    expect(s.phase).toBe("nightReview");
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.ravenMark).toBe("3");
+    expect(toPublicView(s).morning.ravenMark).toBe("David");
+    s = finish(s);
+    s = cmd(s, { type: "START_VOTE" });
+    const votes = Object.fromEntries(
+      s.players.map((p) => [p.id, p.id === "0" ? "1" : "0"]),
+    );
+    votes["0"] = "3";
+    votes["1"] = "3";
+    votes["2"] = "3";
+    votes["4"] = "3";
+    // Anna 4 Stimmen, David 4 + 2 vom Raben
+    expect(resolveVote(votes, s).counts).toEqual({ "0": 4, "3": 6 });
+    s = cmd(s, { type: "SUBMIT_VOTES", ballots: votes });
+    expect(s.players[3].alive).toBe(false);
+    expect(s.ravenMark).toBeNull();
+  });
+  it("Die letzte Auflösung bleibt als öffentliche Meldung erhalten", () => {
+    let s = fixture();
+    s.nightDraft = { ...emptyNight(), wolfTarget: "4" };
+    s = finish(cmd(s, { type: "CONFIRM_NIGHT" }));
+    expect(s.news).toEqual({
+      round: 1,
+      source: "night",
+      deaths: ["4"],
+      spared: null,
+    });
+    expect(parseGame(JSON.stringify(s)).news?.deaths).toEqual(["4"]);
+  });
+  it("Rabenmarke auf ein Nachtopfer verfällt", () => {
+    let s = fixture(["werewolf", "raven"]);
+    s.nightDraft = { ...emptyNight(), wolfTarget: "3", ravenTarget: "3" };
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect(s.ravenMark).toBeNull();
   });
 });

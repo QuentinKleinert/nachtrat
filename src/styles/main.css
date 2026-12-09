@@ -1356,6 +1356,125 @@ blockquote {
   color: var(--gold);
   font-weight: 500;
 }
+.segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #101b27;
+}
+.segmented button {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--panel2);
+  color: var(--gold-light);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.vote-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.vote-notes .notice,
+.discussion .morning-news {
+  margin: 0;
+}
+.tally-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.tally-card {
+  position: relative;
+}
+.tally-main {
+  width: 100%;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #101b27;
+  color: var(--text);
+  text-align: left;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.tally-main:hover {
+  border-color: var(--gold);
+}
+.tally-main:active {
+  transform: scale(0.98);
+}
+.tally-main span {
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  padding-right: 34px;
+}
+.tally-main strong {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--gold-light);
+}
+.tally-main small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.tally-minus {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+}
+.tally-minus:disabled {
+  opacity: 0.35;
+}
+.morning-news {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0;
+}
+.morning-news p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #6b5a3c;
+  border-radius: 10px;
+  background: #2a2418;
+  color: var(--gold-light);
+  font-weight: 600;
+}
 .menu-list {
   display: flex;
   flex-direction: column;

@@ -93,6 +93,7 @@ function fixture(
   return s;
 }
 async function vote(page: Page, s: GameState, target: string | null) {
+  await page.getByRole("button", { name: "Einzeln erfassen" }).click();
   for (const p of alive(s)) {
     const options = getLegalTargets(
       s,
@@ -478,13 +479,11 @@ test("Mobile Einrichtung und Moderator bleiben vollständig bedienbar", async ({
   const s = fixture();
   s.phase = "dayDiscussion";
   s.round = 1;
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "test.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(s)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "test.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(s)),
+  });
   await unlock(page);
   await page.screenshot({ path: "docs/moderator-mobile.png", fullPage: true });
   expect(
@@ -497,30 +496,118 @@ test("Mobile Einrichtung und Moderator bleiben vollständig bedienbar", async ({
     page.getByRole("heading", { name: "Das Dorf hat die Wahl." }),
   ).toBeVisible();
 });
-test("Karte verdeckt sich nach 15 Sekunden; Doppelklick überspringt keine Person", async ({
+test("Karte bleibt offen bis zum Verdecken, lässt sich erneut ansehen; Doppelklick überspringt keine Person", async ({
   page,
 }) => {
   const s = fixture();
   s.phase = "deal";
   s.dealIndex = 0;
   await page.goto("/");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "test.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(s)),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "test.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(s)),
+  });
   await page.clock.install();
   await page.getByRole("button", { name: "Ich bin Anna" }).click();
   await page
     .getByRole("button", { name: "Rolle anzeigen", exact: true })
     .click();
-  await page.clock.fastForward(15100);
+  await page.clock.fastForward(5 * 60 * 1000);
+  await expect(page.locator(".secret-card h2")).toHaveCount(1);
+  await page.getByRole("button", { name: "Karte verbergen" }).click();
   await expect(page.locator(".secret-card h2")).toHaveCount(0);
+  await page.getByRole("button", { name: "Nochmal ansehen" }).click();
+  await expect(page.locator(".secret-card h2")).toHaveCount(1);
+  await page.getByRole("button", { name: "Karte verbergen" }).click();
   await page.getByRole("button", { name: /Verstanden/ }).dblclick();
   await expect(
     page.getByRole("heading", { name: "Bitte an Ben weitergeben." }),
   ).toBeVisible();
   expect((await stored(page)).dealIndex).toBe(1);
+});
+
+test("Hände zählen: Rabe, Gleichstand und Bürgermeister-Stichentscheid", async ({
+  page,
+}) => {
+  const s = fixture([
+    "werewolf",
+    "raven",
+    "seer",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+    "villager",
+  ]);
+  s.phase = "dayDiscussion";
+  s.round = 1;
+  s.mayorId = "7";
+  s.ravenMark = "3";
+  await importFixture(page, s);
+  await expect(
+    page.getByText("Der Rabe hat David markiert", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Zur Abstimmung" }).click();
+  const tap = async (name: string, n: number) => {
+    for (let i = 0; i < n; i++)
+      await page
+        .getByRole("button", { name: `Stimme für ${name} zählen` })
+        .click();
+  };
+  await tap("Anna", 5);
+  await tap("David", 3);
+  await expect(page.getByText("gesamt 5")).toBeVisible();
+  await tap("Anna", 1);
+  await expect(page.getByText("9 Stimmen, aber nur 8")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Stimmen prüfen" }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Eine Stimme für Anna abziehen" })
+    .click();
+  await page.getByRole("button", { name: "Stimmen prüfen" }).click();
+  await expect(page.getByText("Gleichstand: Anna, David")).toBeVisible();
+  await confirm(page);
+  await expect(
+    page.getByRole("heading", { name: "Eine Stimme entscheidet." }),
+  ).toBeVisible();
+  expect((await stored(page)).lastVote).toEqual(
+    expect.arrayContaining([
+      { name: "Anna", count: 5 },
+      { name: "David", count: 5 },
+    ]),
+  );
+});
+test("Einrichtung mit neuen Hausregeln und neuen Rollen", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Neue Partie beginnen" }).click();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  for (const [i, n] of names.entries())
+    await page.getByLabel(`Name Spieler ${i + 1}`).fill(n);
+  await page.getByRole("button", { name: "Weiter" }).click();
+  for (const role of ["Dorfältester", "Dorfdepp", "Bärenführer", "Rabe"])
+    await expect(
+      page.getByRole("button", { name: new RegExp(role) }),
+    ).toBeVisible();
+  await page.getByRole("button", { name: /Rabe/ }).click();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByLabel("Wann gewinnen die Wölfe?").selectOption("early");
+  await page.getByLabel("Stimme des Bürgermeisters").selectOption("double");
+  await page.getByLabel("Diskussionszeit").selectOption("0");
+  await expect(
+    page.getByRole("option", { name: "1 Minute", exact: true }),
+  ).toBeAttached();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByText("Bürgermeister: doppelte Stimme")).toBeVisible();
+  await expect(page.getByText("Diskussion ohne Timer")).toBeVisible();
+  await expect(page.getByText(/Wölfe gewinnen vorzeitig/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Verbindlich mischen & starten" })
+    .click();
+  const st = await stored(page);
+  expect(st.config.wolfWin).toBe("early");
+  expect(st.config.mayorVote).toBe("double");
+  expect(st.config.discussionSeconds).toBe(0);
+  expect(st.config.specialRoles).toContain("raven");
 });
