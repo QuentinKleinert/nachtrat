@@ -21,10 +21,19 @@ import {
   Flag,
   ShieldCheck,
   Infinity as Endless,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Brand, Landscape, Eyebrow, Dialog, RoleIcon } from "./ui/common";
 import { Lobby } from "./ui/Lobby";
 import { ActionForm } from "./ui/ActionForm";
+import {
+  TurnStatus,
+  newsLines,
+  narratorEnabled,
+  setNarrator,
+  useCues,
+} from "./ui/Cues";
 import { roleInfo } from "./content/roles";
 import { post, view, subscribe } from "./client";
 import type { View } from "./client";
@@ -108,7 +117,8 @@ export default function App({
     [privateOpen, setPrivateOpen] = useState(false),
     [card, setCard] = useState(false),
     [recovery, setRecovery] = useState(""),
-    [confirm, setConfirm] = useState<Confirmation | null>(null);
+    [confirm, setConfirm] = useState<Confirmation | null>(null),
+    [narrator, setNarratorState] = useState(narratorEnabled);
   const pending = useRef<{ op: string; data: Record<string, unknown> } | null>(
       null,
     ),
@@ -252,6 +262,7 @@ export default function App({
   };
   const action = (choice: Choice, version: number) =>
     void send("ACTION", { choice }, version);
+  useCues(v, narrator);
   const exit = () => {
     localStorage.removeItem(roomKey());
     setRoom("");
@@ -329,6 +340,18 @@ export default function App({
               <span className="muted">· Raum {v.public.code}</span>
             </span>
             <button
+              className={`text-button narrator-toggle ${narrator ? "on" : ""}`}
+              aria-pressed={narrator}
+              title="Liest Aufrufe und Morgenmeldungen laut vor. Am besten nur auf einem Handy in der Tischmitte einschalten."
+              onClick={() => {
+                setNarrator(!narrator);
+                setNarratorState(!narrator);
+              }}
+            >
+              {narrator ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              <span>Vorlesen</span>
+            </button>
+            <button
               className="text-button"
               onClick={() =>
                 void perform("recovery", {
@@ -360,7 +383,7 @@ export default function App({
                       (v.public.phase === "dayDiscussion"
                         ? "Hört zu. Fragt nach. Wem vertraut ihr noch?"
                         : v.public.phase === "deal"
-                          ? "Öffne deine private Ansicht und lies deine Rolle in Ruhe."
+                          ? "Jede Person sieht nur ihre eigene Karte. Niemand hat es eilig."
                           : "Bleibt zusammen. Der nächste Schritt erscheint auf eurem Handy.")}
                   </p>
                   {v.public.progress && (
@@ -403,6 +426,19 @@ export default function App({
                   bestätigter Stand bleibt erhalten. Neue Aktionen sind erst
                   nach der Verbindung möglich.
                 </div>
+              )}
+              {v.public.phase !== "gameOver" && (
+                <TurnStatus
+                  v={v}
+                  busy={busy}
+                  online={online}
+                  privateOpen={privateOpen}
+                  onOpenPrivate={() => {
+                    setPrivateOpen(true);
+                    setCard(false);
+                  }}
+                  onReady={() => void send("PHASE_READY")}
+                />
               )}
               <News v={v} />
               <div className="game-grid">
@@ -552,7 +588,7 @@ export default function App({
                       )}
                       {v.task && (
                         <>
-                          <h2>{taskNames[v.task.kind]}</h2>
+                          <h2 id="my-action">{taskNames[v.task.kind]}</h2>
                           <ActionForm
                             key={`${v.public.phaseId}:${v.ownAction?.version ?? 0}`}
                             task={v.task}
@@ -572,38 +608,6 @@ export default function App({
                       {v.moderator && (
                         <Moderator v={v} busy={busy} send={send} />
                       )}
-                    </section>
-                  )}
-                  {v.public.phase === "night" && v.private?.alive && (
-                    <section className="panel">
-                      <h2>Bleib im gemeinsamen Takt.</h2>
-                      <p className="muted">
-                        Tippe bei jedem Nachtschritt auf „Bereit“, auch ohne
-                        eigene Rolle. So sieht niemand, wer gerade wirklich
-                        handelt.{" "}
-                        {v.public.settings.mode === "moderated"
-                          ? "Die Spielleitung führt durch die Nacht."
-                          : v.public.settings.pace === "relaxed"
-                            ? "Es geht weiter, sobald alle so weit sind."
-                            : "Am Zeitende geht es automatisch weiter."}
-                      </p>
-                      <button
-                        className={
-                          v.phaseReady ? "secondary full" : "primary full"
-                        }
-                        disabled={
-                          busy ||
-                          !online ||
-                          !!v.public.clock?.paused ||
-                          v.phaseReady
-                        }
-                        onClick={() => void send("PHASE_READY")}
-                      >
-                        <Check size={18} />
-                        {v.phaseReady
-                          ? "Bereitschaft bestätigt"
-                          : "Für diese Phase bereit"}
-                      </button>
                     </section>
                   )}
                   {v.public.result && (
@@ -1077,35 +1081,12 @@ function Clock({ v }: { v: View }) {
   );
 }
 function News({ v }: { v: View }) {
-  const pub = v.public,
-    news = pub.news;
-  const name = (id: string) => pub.players.find((p) => p.id === id);
-  if (!news || ["deal", "gameOver", "lobby"].includes(pub.phase)) return null;
-  const night = news.source === "night";
-  const list = news.deaths.map((id) => {
-    const p = name(id);
-    return p
-      ? p.name + (p.revealedRole ? ` (${roleInfo[p.revealedRole].name})` : "")
-      : "";
-  });
-  const items = [
-    news.spared
-      ? `${name(news.spared)?.name} ist der Dorfdepp, bleibt am Leben und darf nicht mehr abstimmen.`
-      : list.length
-        ? `${night ? "Heute Nacht" : news.source === "day" ? "Vom Dorf abgewählt" : "Ausgeschieden"}: ${new Intl.ListFormat("de").format(list)}.`
-        : night
-          ? "Heute Nacht ist niemand gestorben."
-          : "Bei der Abstimmung ist niemand ausgeschieden.",
-  ];
-  if (night && pub.morning.bearGrowl) items.push("Der Bär brummt!");
-  if (night && pub.morning.ravenMark)
-    items.push(
-      `Der Rabe hat ${name(pub.morning.ravenMark)?.name} markiert: 2 Zusatzstimmen in der ersten Runde der nächsten Abstimmung.`,
-    );
+  const news = newsLines(v);
+  if (!news) return null;
   return (
     <section className="news" aria-live="polite">
-      <Eyebrow>{night ? "Am Morgen" : "Die letzte Entscheidung"}</Eyebrow>
-      {items.map((x) => (
+      <Eyebrow>{news.night ? "Am Morgen" : "Die letzte Entscheidung"}</Eyebrow>
+      {news.items.map((x) => (
         <p key={x}>{x}</p>
       ))}
     </section>

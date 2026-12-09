@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+export const AUTO_READ_KEY = "nachtrat.autoRead";
+export const autoRead = () => localStorage.getItem(AUTO_READ_KEY) === "on";
 import { Eye, ArrowRight, Info, Volume2 } from "lucide-react";
 import type { Action, GameState, Player } from "../game/types";
 import {
@@ -142,6 +144,10 @@ export function NightStepPanel({
       speechSynthesis.speak(u);
     }
   }
+  // Auf Wunsch liest das Gerät jeden neuen Nachtaufruf von selbst vor.
+  useEffect(() => {
+    if (autoRead()) speak();
+  }, []);
   return (
     <>
       <Eyebrow>

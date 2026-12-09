@@ -939,3 +939,150 @@ details[open] > summary::before {
 .wolf-pack .warning {
   margin: 8px 0;
 }
+/* Was jetzt zu tun ist: Du bist dran, Augen zu oder warten. */
+.turn-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.turn-status strong {
+  font-size: 17px;
+  line-height: 1.35;
+}
+.turn-status p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.turn-status button {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.turn-status button.full {
+  align-self: stretch;
+}
+.turn-status.your-turn {
+  border-color: var(--gold);
+  background: linear-gradient(135deg, #3a2f1c, #24211a);
+  animation: turn-glow 2.4s ease-in-out infinite;
+}
+.turn-status.your-turn strong {
+  color: var(--gold-light);
+  font-size: 19px;
+}
+.turn-status.sleeping {
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+  text-align: center;
+  padding: 26px 22px 24px;
+  border-color: #2b3a52;
+  background: radial-gradient(ellipse at 50% 0%, #1f2d47, #0b1220 75%);
+}
+.turn-status.sleeping strong {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 22px;
+}
+.sleep-sky {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  display: flex;
+  justify-content: center;
+  color: var(--gold-light);
+}
+.sleep-sky svg {
+  animation: moon-float 6s ease-in-out infinite;
+}
+.sleep-sky i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #f3e6c4;
+  animation: twinkle 3s ease-in-out infinite;
+}
+.sleep-sky i:nth-of-type(1) {
+  left: 18%;
+  top: 6px;
+}
+.sleep-sky i:nth-of-type(2) {
+  right: 22%;
+  top: 22px;
+  animation-delay: 1s;
+}
+.sleep-sky i:nth-of-type(3) {
+  left: 34%;
+  top: 34px;
+  animation-delay: 2s;
+}
+.turn-status.waiting strong {
+  color: var(--text);
+}
+.dots span {
+  display: inline-block;
+  animation: dot-pulse 1.4s ease-in-out infinite;
+}
+.dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.narrator-toggle.on {
+  color: var(--gold-light);
+}
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes moon-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes turn-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 #d2b27b00;
+  }
+  50% {
+    box-shadow: 0 0 0 4px #d2b27b33;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-status.your-turn,
+  .sleep-sky svg,
+  .sleep-sky i,
+  .dots span {
+    animation: none;
+  }
+  .dots span {
+    opacity: 1;
+  }
+}

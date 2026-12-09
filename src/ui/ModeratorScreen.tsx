@@ -19,6 +19,7 @@ import {
   Square,
   Heart,
   VolumeX,
+  Volume2,
   ShieldCheck,
   Minus,
   Info,
@@ -36,7 +37,12 @@ import {
 } from "../game/rules";
 import { roleInfo, nightNames } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
-import { NightStepPanel, TargetPicker } from "./NightStep";
+import {
+  AUTO_READ_KEY,
+  autoRead,
+  NightStepPanel,
+  TargetPicker,
+} from "./NightStep";
 import { TimerDisplay } from "./PublicScreen";
 import { downloadFile } from "../storage/store";
 export type ShowPrivate = (data: {
@@ -69,6 +75,7 @@ export function ModeratorScreen({
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
   const [abort, setAbort] = useState(false);
+  const [readAloud, setReadAloud] = useState(autoRead);
   const name = (id: string | null) =>
     s.players.find((p) => p.id === id)?.name ?? "Niemand";
   const ask = (title: string, text: string, action: Action) =>
@@ -646,6 +653,16 @@ export function ModeratorScreen({
             >
               <Flag size={18} />
               Partie manuell abbrechen
+            </button>
+            <button
+              aria-pressed={readAloud}
+              onClick={() => {
+                localStorage.setItem(AUTO_READ_KEY, readAloud ? "off" : "on");
+                setReadAloud(!readAloud);
+              }}
+            >
+              <Volume2 size={18} />
+              Nachtaufrufe automatisch vorlesen: {readAloud ? "an" : "aus"}
             </button>
             <button
               onClick={() => {

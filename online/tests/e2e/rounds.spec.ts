@@ -26,6 +26,33 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
   const button = (p: Page, name: string) =>
     p.getByRole("button", { name, exact: true });
   try {
+    // Vibration und Vorlesen abfangen, um sie zählen zu können.
+    for (const p of pages)
+      await p.addInitScript(() => {
+        const w = window as unknown as {
+          __vibrations: number;
+          __spoken: string[];
+        };
+        w.__vibrations = 0;
+        w.__spoken = [];
+        Object.defineProperty(navigator, "vibrate", {
+          value: () => {
+            w.__vibrations++;
+            return true;
+          },
+        });
+        speechSynthesis.speak = (u: SpeechSynthesisUtterance) => {
+          w.__spoken.push(u.text);
+        };
+      });
+    const cue = (p: Page) =>
+      p.evaluate(() => {
+        const w = window as unknown as {
+          __vibrations: number;
+          __spoken: string[];
+        };
+        return { vibrations: w.__vibrations, spoken: w.__spoken };
+      });
     for (const p of pages)
       p.on("response", async (response) => {
         if (response.url().includes("/api/game?room=") && response.ok())
@@ -83,14 +110,23 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await expect(
         host.getByText(`0 von ${actors.length} haben ihre Karte gelesen`),
       ).toBeVisible();
-      await Promise.all(
-        actors.map(async (p) => {
-          await button(p, "Privat öffnen").click();
-          await p.locator(".role-back").click();
-          await expect(p.getByText("Zum Verdecken antippen.")).toBeVisible();
-          await button(p, "Verbindlich bestätigen").click();
-        }),
-      );
+      if (!moderated) {
+        // Ein Handy übernimmt den Erzähler für den ganzen Tisch.
+        await button(host, "Vorlesen").click();
+        expect((await cue(host)).spoken).toContain("Der Erzähler ist bereit.");
+      }
+      await expect(
+        host.getByText("Lies deine Rolle in Ruhe.", { exact: true }),
+      ).toBeVisible();
+      const readCard = async (p: Page) => {
+        await button(p, "Privat öffnen").click();
+        await p.locator(".role-back").click();
+        await expect(p.getByText("Zum Verdecken antippen.")).toBeVisible();
+        await button(p, "Verbindlich bestätigen").click();
+      };
+      await readCard(actors[0]);
+      await expect(actors[0].getByText("Warten auf die anderen")).toBeVisible();
+      await Promise.all(actors.slice(1).map(readCard));
       const wolf = actors.find(
         (p) => latest.get(p)?.private?.role === "werewolf",
       )!;
@@ -106,6 +142,21 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       ).toBeVisible({ timeout: 75000 });
       if (!moderated)
         await expect(host.getByText("IN RUHE", { exact: true })).toBeVisible();
+      // Nachts: Wer dran ist, sieht es. Alle anderen sehen „Augen zu“.
+      await expect(wolf.getByText("Du bist dran. Augen auf!")).toBeVisible();
+      const sleeper = actors.find((p) => p !== wolf)!;
+      await expect(
+        sleeper.getByText("Augen zu. Das Dorf schläft."),
+      ).toBeVisible();
+      // Alle Handys vibrieren gleich, auch die ohne Aufgabe.
+      for (const p of pages)
+        await expect
+          .poll(async () => (await cue(p)).vibrations)
+          .toBeGreaterThan(0);
+      if (!moderated)
+        await expect
+          .poll(async () => (await cue(host)).spoken)
+          .toContain("Die Nacht beginnt. Alle schließen die Augen.");
       if (!moderated)
         await Promise.all(
           actors
@@ -127,20 +178,35 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
         timeout: 45000,
       });
       await expect(host.getByText(/^Heute Nacht/)).toBeVisible();
+      if (!moderated)
+        expect((await cue(host)).spoken).toContain("Das Dorf erwacht.");
       await button(host, "Abstimmung beginnen").click();
+      const voteFor = async (p: Page) => {
+        await expect(p.getByLabel("Deine Stimme")).toBeVisible();
+        if (p !== wolf)
+          await p
+            .getByLabel("Deine Stimme")
+            .selectOption(latest.get(wolf)!.self.playerId!);
+        await button(p, "Verbindlich bestätigen").click();
+      };
+      const first = actors.find((p) => p !== wolf)!;
+      await voteFor(first);
+      await expect(
+        first.getByText("Deine Stimme ist abgegeben. Warten auf die anderen"),
+      ).toBeVisible();
       await Promise.all(
-        actors.map(async (p) => {
-          await expect(p.getByLabel("Deine Stimme")).toBeVisible();
-          if (p !== wolf)
-            await p
-              .getByLabel("Deine Stimme")
-              .selectOption(latest.get(wolf)!.self.playerId!);
-          await button(p, "Verbindlich bestätigen").click();
-          await expect(
-            p.getByText("Vom Server bestätigt", { exact: false }),
-          ).toBeVisible();
-        }),
+        actors
+          .filter((p) => p !== first)
+          .map(async (p) => {
+            await voteFor(p);
+            await expect(
+              p.getByText("Vom Server bestätigt", { exact: false }),
+            ).toBeVisible();
+          }),
       );
+      await expect(
+        host.getByText("Alle haben abgestimmt. Gleich wird ausgewertet"),
+      ).toBeVisible();
       // Alle haben abgestimmt: nach kurzer Bedenkzeit wird ausgewertet.
       await expect(
         host.getByRole("heading", { name: "Das Dorf gewinnt." }),
