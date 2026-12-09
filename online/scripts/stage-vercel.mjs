@@ -14,6 +14,8 @@ function collect(path) {
   }
   if (!/\.(tsx?|json|html|svg|css|js)$/.test(file) || file.includes(".test."))
     return;
+  // Nur für die lokale Entwicklung (PGlite, nachgebaute Anmeldung).
+  if (file === "server/local.ts") return;
   let source = path;
   if (online && /^src\/(game|content)\//.test(file))
     source = resolve(root, file);
