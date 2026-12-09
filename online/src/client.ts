@@ -2,35 +2,43 @@ import { authOptions } from "./seats";
 import { createClient } from "@supabase/supabase-js";
 import type { Snapshot } from "../server/views";
 export type View = Snapshot & { serverNow: number };
-let client: ReturnType<typeof createClient>;
-export async function connect() {
-  if (!client) {
-    const config = await fetch("/api/game?op=config", {
-      cache: "no-store",
-    }).then((r) => r.json());
-    if (!config.url || !config.key)
-      throw Error("Die Online-Verbindung wird noch eingerichtet.");
-    client = createClient(config.url, config.key, {
-      auth: { persistSession: true, autoRefreshToken: true, ...authOptions() },
-    });
-  }
+async function initialize() {
+  const config = await fetch("/api/game?op=config", { cache: "no-store" }).then(
+    (r) => r.json(),
+  );
+  if (!config.url || !config.key)
+    throw Error("Die Online-Verbindung wird noch eingerichtet.");
+  const client = createClient(config.url, config.key, {
+    auth: { persistSession: true, autoRefreshToken: true, ...authOptions() },
+  });
   const login = async () => {
     const { data } = await client.auth.getSession();
-    if (!data.session) {
-      const { error } = await client.auth.signInAnonymously();
-      if (error)
-        throw Error(
-          "Die Gastanmeldung ist noch nicht freigeschaltet. Bitte versuche es später erneut.",
-        );
-    }
+    if (data.session) return;
+    const { error } = await client.auth.signInAnonymously();
+    if (error?.status === 429)
+      throw Error(
+        "Zu viele neue Gastzugänge in kurzer Zeit. Versuche es später erneut oder öffne deinen bisherigen Browser.",
+      );
+    if (error)
+      throw Error(
+        "Dein Gastzugang konnte nicht verbunden werden. Bitte versuche es erneut.",
+      );
   };
   if (navigator.locks)
     await navigator.locks.request("nachtrat-online-login", login);
   else await login();
   return client;
 }
+let connection: ReturnType<typeof initialize> | undefined;
+export function connect() {
+  connection ??= initialize().catch((error) => {
+    connection = undefined;
+    throw error;
+  });
+  return connection;
+}
 export async function request<T>(path: string, body?: unknown): Promise<T> {
-  await connect();
+  const client = await connect();
   const { data } = await client.auth.getSession();
   const response = await fetch(path, {
     method: body ? "POST" : "GET",

@@ -178,3 +178,56 @@ describe("Postgres authority and privacy", () => {
     await storage.db.exec("reset role");
   });
 });
+
+it("nimmt die gleichzeitigen Bestätigungen einer vollen Runde an", async () => {
+  const people = Array.from({ length: 18 }, () => randomUUID());
+  const host = people[0];
+  const { roomId: id } = await service.create(host, "Person 1", randomUUID());
+  const lobby = await service.view(host, id);
+  for (const [index, person] of people.entries()) {
+    if (index)
+      await service.join(
+        person,
+        lobby.public.code,
+        "Person " + (index + 1),
+        randomUUID(),
+      );
+  }
+  const inLobby = { roomId: id, gameId: null, phaseId: null };
+  await Promise.all(
+    people.map((person) =>
+      service.command(person, {
+        ...inLobby,
+        commandId: randomUUID(),
+        commandType: "READY",
+        payload: { ready: true },
+      }),
+    ),
+  );
+  await service.command(host, {
+    ...inLobby,
+    commandId: randomUUID(),
+    commandType: "START",
+    payload: {},
+  });
+  const started = await service.view(host, id);
+  await Promise.all(
+    people.map((person) =>
+      service.command(person, {
+        roomId: id,
+        gameId: started.public.gameId,
+        phaseId: started.public.phaseId,
+        commandId: randomUUID(),
+        commandType: "ACTION",
+        expectedOwnActionVersion: 0,
+        payload: { choice: {} },
+      }),
+    ),
+  );
+  const views = await Promise.all(
+    people.map((person) => service.view(person, id)),
+  );
+  expect(views).toHaveLength(18);
+  for (const view of views)
+    expect(view.ownAction).toMatchObject({ confirmed: true, version: 1 });
+});

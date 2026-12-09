@@ -140,7 +140,13 @@ export class GameService {
     gate = "normal",
     requireMember = true,
   ) {
-    for (let i = 0; i < 8; i++) {
+    // A full table can submit 18 ballots at once. Spread conflicting retries
+    // across the window while preserving the original command and deadline.
+    for (let i = 0; i < 20; i++) {
+      if (i > 0) {
+        const jitter = Math.random() * Math.min(300, 30 * i);
+        await new Promise((resolve) => setTimeout(resolve, jitter));
+      }
       const loaded = await this.load(locator, auth, command);
       if (requireMember) identify(loaded.room, auth);
       if (loaded.receipt)
@@ -180,7 +186,12 @@ export class GameService {
     for (let i = 0; i < 8; i++) {
       const l = await this.load(roomId, auth);
       const m = identify(l.room, auth);
-      const heartbeat = l.now - m.lastSeen >= 5000;
+      // Only a live human moderator's presence can pause the game. A
+      // spectator or player's refresh should never compete with their ballot.
+      const heartbeat =
+        m.id === l.room.moderatorId &&
+        l.room.play?.window.phase !== "gameOver" &&
+        l.now - m.lastSeen >= 5000;
       if (heartbeat) m.lastSeen = l.now;
       const changed = advanceIfDue(l.room, l.now);
       if (!heartbeat && !changed)

@@ -57,7 +57,7 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
         .selectOption(moderated ? "moderated" : "auto");
       if (moderated)
         await host
-          .getByLabel("Spielleitung", { exact: true })
+          .getByRole("combobox", { name: "Spielleitung", exact: true })
           .selectOption({ label: names[1] });
       await host.getByLabel("Wölfe", { exact: true }).fill("1");
       for (const label of [
@@ -166,7 +166,7 @@ test("Zwei Plätze auf einem Handy behalten getrennte Identitäten nach Übergab
   await expect(page.getByText("Zwei · du", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sperren & weitergeben" }).click();
   await page
-    .getByLabel("Platz", { exact: true })
+    .getByRole("combobox", { name: "Platz", exact: true })
     .selectOption({ label: "Eins" });
   await page.getByLabel("Persönliche PIN", { exact: true }).fill("000000");
   await page.getByRole("button", { name: "Platz entsperren" }).click();

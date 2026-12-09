@@ -94,7 +94,8 @@ export default function App({
       if (gen !== generation.current) return;
       if (
         latest.current &&
-        next.self.sessionVersion !== latest.current.self.sessionVersion
+        (next.self.sessionVersion !== latest.current.self.sessionVersion ||
+          next.public.gameId !== latest.current.public.gameId)
       ) {
         setPrivateOpen(false);
         setCard(false);

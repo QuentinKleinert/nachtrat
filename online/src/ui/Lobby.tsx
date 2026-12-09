@@ -70,8 +70,8 @@ export function Lobby({
           </span>
         </div>
         <p className="muted">
-          Jede Person tritt mit ihrem eigenen Handy bei. Ordnet die Namen so an,
-          wie ihr am Tisch sitzt.
+          Jede Person braucht einen eigenen Platz im Raum. Ordnet die Namen so
+          an, wie ihr am Tisch sitzt.
         </p>
         <ol className="member-list">
           {pub.members.map((m, i) => (

@@ -51,6 +51,8 @@ Beginne in `src/game` und bilde den konkreten Fall in `src/game/engine.test.ts` 
 
 Der Browser hält eine Auswahl zunächst lokal. Beim Bestätigen sendet er Raum, Partie, Phase, Befehls-ID und eigene Aktionsversion. Der Server verifiziert die Sitzung und ermittelt das Mitglied. Er prüft Phase, Berechtigung und Ziel, führt die Engine aus und schreibt den neuen Zustand mit Versionsprüfung. Die SQL-Funktion sperrt den Raum und prüft die Aktionsfrist nochmals anhand der Datenbankuhr. Gleiche Befehls-IDs können nach einer verlorenen Antwort wiederholt werden. Anschließend lädt der Browser seine Projektion. Realtime signalisiert Änderungen und ein regelmäßiger Abruf fängt Verbindungsunterbrechungen auf.
 
+Der Server aktualisiert alle fünf Sekunden das Anwesenheitssignal der menschlichen Spielleitung, wenn diese den Raum abruft. Nach 15 Sekunden ohne Signal pausiert die moderierte Partie beim nächsten Abruf. Normale Ansichtsabrufe der Mitspielenden benötigen meist nur einen Lesezugriff.
+
 Nachtschritte schreiten höchstens einmal pro Abruf fort. Nach längerem Schlaf des Handys startet das nächste Zeitfenster frisch. Abgelaufene Räume werden nach 24 Stunden Inaktivität unzugänglich und stündlich bereinigt. Die Löschung eines Raums entfernt auch seine Quittungen und Benachrichtigungen.
 
 ## Lokal entwickeln und testen
@@ -75,7 +77,9 @@ npm --prefix online run lint
 npm --prefix online run build
 ```
 
-Die Regeltests laufen ohne Netzwerk. Die Datenbanktests verwenden PostgreSQL über PGlite und prüfen unter anderem doppelte Befehle, konkurrierende Starts, Rechte und Geräteübernahme. Playwright verwendet getrennte Sitzungen mit fiktiven Personen. Die Online-Browsertests erstellen dafür echte temporäre Räume auf dem ausgewählten Spieldienst.
+Für die Browsertests zuerst den jeweiligen Entwicklungsserver starten oder über `TEST_BASE_URL` die Adresse einer bereitgestellten Instanz setzen. Playwright verwendet vorhandenes Chrome auf dem Mac oder das mit `npx playwright install chromium` installierte Chromium.
+
+Die Regeltests laufen ohne Netzwerk. Die Online-Tests vergleichen für beide Spielarten den Aufruf einer aktiven, ausgeschiedenen und ausgelassenen Seherin. Die Datenbanktests verwenden PostgreSQL über PGlite und prüfen unter anderem doppelte Befehle, konkurrierende Starts, die gleichzeitigen Bestätigungen von 18 Personen, Rechte und Geräteübernahme. Playwright verwendet getrennte Sitzungen mit fiktiven Personen. Die Online-Browsertests erstellen dafür echte temporäre Räume auf dem ausgewählten Spieldienst.
 
 ```sh
 npm run test:e2e
