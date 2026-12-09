@@ -87,6 +87,12 @@ npm --prefix online run test:e2e
 # TEST_BASE_URL überschreibt das Ziel, z. B. für eine Vorschau.
 ```
 
+## Geprüfter Spielstand vom 9. Dezember 2026
+
+Auf der öffentlichen Online-Adresse haben acht getrennte Chrome-Sitzungen im Handyformat denselben Raum genutzt. Zuerst spielten sieben Personen mit einer achten Person als Spielleitung, danach alle acht ohne Spielleitung. Beide Partien endeten nach Rollenverteilung, Nacht und Tageswahl mit einem Dorfsieg. Ein weiterer Browsertest hat zwei Plätze auf einem Gerät angelegt, zwischen ihnen gewechselt und die Entsperrung mit richtiger und falscher PIN geprüft.
+
+Auf der öffentlichen Laptop-Adresse bestanden alle zehn Browsertests. Hinzu kamen 48 Tests für die gemeinsame Engine und 15 Online-Tests für Spielablauf und Datenbank. Beide Produktionsbuilds und beide Lint-Prüfungen waren erfolgreich. Die Browserläufe verwendeten Chrome. Physische iPhones und Android-Handys wurden in diesem Durchlauf nicht separat geprüft.
+
 ## Veröffentlichen und Fehler eingrenzen
 
 Vercel bedient zwei eigenständige Projekte. Für `nachtrat` wird die Wurzel gebaut, für `nachtrat-online` das Verzeichnis `online`. Beide nutzen Vite, `npm ci`, `npm run build` und `dist`. Bei einem Git-basierten Build der Online-App muss Vercel Zugriff auf die gemeinsamen Quellen oberhalb von `online/` haben. Für direkte Datei-Deployments erzeugt `node online/scripts/stage-vercel.mjs online` das Dateimanifest einer eigenständigen App mit den aktuellen gemeinsamen Regeln. Mit `laptop` erzeugt das Skript das Manifest für die lokale Version.
