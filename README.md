@@ -19,7 +19,7 @@ Nachtrat führt eine Werwolfrunde mit 5–18 aktiven Personen durch Rollenvertei
    - **Mit Zeitlimit:** Am Zeitende geht es ohne Pause weiter. Fehlende Aktionen verfallen.
    - Oben zeigt jedes Handy, was gerade zu tun ist: „Du bist dran. Augen auf!“ mit Sprung zur eigenen Aktion, sonst „Augen zu“ mit Bereit-Knopf, danach „Warten auf die anderen …“. Bei jedem neuen Schritt springt die Seite zu diesem Status.
    - Die Wölfe sehen die Vorschläge ihres Rudels. Am Ende zählt die Mehrheit der bestätigten Wölfe, bei Gleichstand gibt es keinen Angriff.
-5. Am Morgen nennt ein Hinweis, wer gestorben ist, ob der Bär brummt und wen der Rabe markiert hat. Die Tagesdiskussion endet mit einer ausdrücklich gestarteten Wahl. Alle sehen, wie viele schon abgestimmt haben. Haben alle abgestimmt, folgt eine Bedenkzeit von 5 Sekunden, in der man noch umentscheiden kann, dann die Auswertung. Rollenkarte, Jägerschuss, Stichentscheid und Nachfolge haben nie ein Zeitlimit. Nach dem Ergebnis kann die Gruppe im selben Raum neu starten.
+5. Am Morgen nennt ein Hinweis, wer gestorben ist, ob der Bär brummt und wen der Rabe markiert hat. Die Tagesdiskussion endet mit einer ausdrücklich gestarteten Wahl. Alle sehen, wie viele schon abgestimmt haben. Haben alle abgestimmt, folgt eine Bedenkzeit von 5 Sekunden, in der man noch umentscheiden kann, dann die Auswertung. Rollenkarte, Jägerschuss, Stichentscheid und Nachfolge haben nie ein Zeitlimit. Nach dem Ergebnis startet **Sofort nochmal, alles gleich** direkt eine neue Partie mit denselben Leuten und Regeln; **Zurück in die Lobby** erlaubt vorher Änderungen.
 
 **Zwei Personen, ein Handy.** Vor dem Beitritt auf **Handy teilen** tippen. Jede Person legt einen eigenen Platz mit Namen und sechsstelliger PIN an und tritt demselben Raum bei. Mit **Sperren & weitergeben** kommt der Platzwähler zurück. Die nächste Person entsperrt ihren Zugang. Für mehrere Plätze am selben Tisch kann die Organisation längere Nachtzeiten einstellen. Die menschliche Spielleitung sollte für eine flüssige Moderation ein eigenes Gerät verwenden.
 
@@ -93,6 +93,8 @@ npm --prefix online run build
 Für die Browsertests zuerst den jeweiligen Entwicklungsserver starten oder über `TEST_BASE_URL` die Adresse einer bereitgestellten Instanz setzen. Playwright verwendet vorhandenes Chrome auf dem Mac oder das mit `npx playwright install chromium` installierte Chromium.
 
 Die Regeltests laufen ohne Netzwerk. Die Online-Tests vergleichen für beide Spielarten den Aufruf einer aktiven, ausgeschiedenen und ausgelassenen Seherin. Die Datenbanktests verwenden PostgreSQL über PGlite und prüfen unter anderem doppelte Befehle, konkurrierende Starts, die gleichzeitigen Bestätigungen von 18 Personen, Rechte und Geräteübernahme. Playwright verwendet getrennte Sitzungen mit fiktiven Personen. Die Online-Browsertests erstellen dafür echte temporäre Räume auf dem ausgewählten Spieldienst.
+
+Zu beiden Regeltests gehören Suchläufe, die ganze Partien mit zufälligen Rollen, Hausregeln und Entscheidungen spielen und jeden Zwischenstand prüfen. Mit `FUZZ_GAMES=5000 npx vitest run src/game/fuzz.test.ts` lassen sie sich ausweiten.
 
 ```sh
 npm run test:e2e

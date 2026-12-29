@@ -523,6 +523,10 @@ details[open] > summary::before {
   border-bottom: 1px solid var(--line);
   margin-bottom: 20px;
 }
+.private-hint strong {
+  font-size: 22px;
+  line-height: 1.3;
+}
 .wolf-pack {
   margin: 25px 0;
 }

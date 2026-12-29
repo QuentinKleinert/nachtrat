@@ -6,7 +6,6 @@ import {
   Undo2,
   Menu,
   Crown,
-  Check,
   ArrowRight,
   LockKeyhole,
   Download,
@@ -37,20 +36,13 @@ import {
 } from "../game/rules";
 import { roleInfo, nightNames } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
-import {
-  AUTO_READ_KEY,
-  autoRead,
-  NightStepPanel,
-  TargetPicker,
-} from "./NightStep";
+import { AUTO_READ_KEY, autoRead, NightStepPanel } from "./NightStep";
+import { ConfirmButton, TargetPicker } from "./Pick";
+import type { PrivateMessage } from "./PrivateScreen";
 import { TimerDisplay } from "./PublicScreen";
 import { downloadFile } from "../storage/store";
 import { VoicePicker } from "./voice";
-export type ShowPrivate = (data: {
-  title: string;
-  text: string;
-  after?: () => void;
-}) => void;
+export type ShowPrivate = (message: PrivateMessage) => void;
 export function ModeratorScreen({
   s,
   send,
@@ -320,19 +312,9 @@ export function ModeratorScreen({
                   Schritt zurückgehen. Spätere Entscheidungen werden dabei
                   vollständig verworfen.
                 </p>
-                <button
-                  className="primary"
-                  onClick={() =>
-                    ask(
-                      "Morgen verbindlich auswerten?",
-                      "Angriff, Schutz, Heilung und Gift werden jetzt gemeinsam aufgelöst. Die öffentliche Ansicht nennt nur die ausgeschiedenen Personen.",
-                      { type: "CONFIRM_NIGHT" },
-                    )
-                  }
-                >
+                <ConfirmButton onClick={() => send({ type: "CONFIRM_NIGHT" })}>
                   Morgen auswerten
-                  <Sun size={18} />
-                </button>
+                </ConfirmButton>
               </section>
             </>
           )}
@@ -357,14 +339,7 @@ export function ModeratorScreen({
                     <p className="lead">
                       {s.resolution!.spared
                         ? `${name(s.resolution!.spared)} ist der Dorfdepp! ${name(s.resolution!.spared)} bleibt am Leben, darf aber nicht mehr abstimmen.`
-                        : s.resolution!.deaths.length
-                          ? s
-                              .resolution!.deaths.map((id) => {
-                                const p = s.players.find((x) => x.id === id)!;
-                                return `${p.name}${s.config.revealRoleOnDeath ? ` (${roleInfo[p.role].name})` : ""}`;
-                              })
-                              .join(", ")
-                          : "Niemand ist ausgeschieden."}
+                        : deathList(s)}
                     </p>
                     {s.resolution!.source === "night" && <MorningNews s={s} />}
                     {s.newlyConverted.length > 0 && (
@@ -381,8 +356,11 @@ export function ModeratorScreen({
                             className="secondary"
                             onClick={() =>
                               showPrivate({
-                                title: `Nur für ${s.newlyConverted.map(name).join(" & ")}`,
-                                text: "Du bist jetzt ein Werwolf. Du behältst deine bisherige Fähigkeit, gewinnst aber ab sofort mit dem Rudel und erwachst ab der nächsten Nacht mit den Wölfen.",
+                                title: `Für ${s.newlyConverted.map(name).join(" & ")}`,
+                                lead: "Du bist jetzt",
+                                big: "Werwolf",
+                                icon: "werewolf",
+                                text: "Du behältst deine Fähigkeit, gewinnst aber mit dem Rudel und erwachst ab der nächsten Nacht mit den Wölfen.",
                               })
                             }
                           >
@@ -401,30 +379,22 @@ export function ModeratorScreen({
                         <Eye size={16} />
                         Öffentlich zeigen
                       </button>
-                      <button
-                        className="primary"
-                        onClick={() => send({ type: "ANNOUNCE" })}
-                      >
+                      <ConfirmButton onClick={() => send({ type: "ANNOUNCE" })}>
                         Ansage erfolgt
-                        <Check size={18} />
-                      </button>
+                      </ConfirmButton>
                     </div>
                   </>
                 ) : s.resolution!.hunters.length ? (
                   <HunterChoice s={s} send={send} />
                 ) : (
                   <>
-                    <p>
-                      Es stehen keine weiteren Jägerschüsse oder Liebesfolgen
-                      aus. Jetzt wird der Sieg geprüft.
-                    </p>
-                    <button
-                      className="primary"
+                    <h2>Insgesamt ausgeschieden</h2>
+                    <p className="lead">{deathList(s)}</p>
+                    <ConfirmButton
                       onClick={() => send({ type: "FINISH_RESOLUTION" })}
                     >
-                      Auflösung abschließen
-                      <ArrowRight size={18} />
-                    </button>
+                      Weiter
+                    </ConfirmButton>
                   </>
                 )}
               </section>
@@ -443,6 +413,15 @@ export function ModeratorScreen({
                   : "Lasst alle zu Wort kommen. Eine gute Frage verändert alles."}
               </p>
               <section className="action-panel discussion">
+                {s.news?.source === "night" && (
+                  <p className="night-news">
+                    Heute Nacht:{" "}
+                    <strong>
+                      {s.news.deaths.map(name).join(", ") ||
+                        "niemand gestorben"}
+                    </strong>
+                  </p>
+                )}
                 <MorningNews s={s} />
                 {s.config.discussionSeconds > 0 && (
                   <>
@@ -535,7 +514,7 @@ export function ModeratorScreen({
               title="Das Amt wird weitergegeben."
               eyebrow="Bürgermeister-Nachfolge"
               description={`${name(s.deadMayorId)} bestimmt einen lebenden Nachfolger. Bei Verzicht bleibt das Amt vakant.`}
-              players={alive(s)}
+              players={getLegalTargets(s, "successor")}
               noneLabel="Amt vakant lassen"
               onSubmit={(target) => send({ type: "SUCCESSOR", target })}
             />
@@ -741,6 +720,17 @@ export function ModeratorScreen({
     </div>
   );
 }
+/** Wer in dieser Auflösung ausgeschieden ist, wie es öffentlich angesagt wird. */
+function deathList(s: GameState) {
+  return (
+    s
+      .resolution!.deaths.map((id) => {
+        const p = s.players.find((x) => x.id === id)!;
+        return `${p.name}${s.config.revealRoleOnDeath ? ` (${roleInfo[p.role].name})` : ""}`;
+      })
+      .join(", ") || "Niemand ist ausgeschieden."
+  );
+}
 function MorningNews({ s }: { s: GameState }) {
   const raven = s.ravenMark
     ? s.players.find((p) => p.id === s.ravenMark)?.name
@@ -797,7 +787,6 @@ function ChoicePanel({
   onSubmit: (id: string | null) => boolean;
 }) {
   const [target, setTarget] = useState("");
-  const [confirm, setConfirm] = useState(false);
   return (
     <>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
@@ -809,35 +798,12 @@ function ChoicePanel({
         onChange={setTarget}
         noneLabel={noneLabel}
       />
-      <button
-        className="primary"
+      <ConfirmButton
         disabled={!target}
-        onClick={() => setConfirm(true)}
+        onClick={() => onSubmit(target === "none" ? null : target)}
       >
-        Entscheidung prüfen
-        <ArrowRight size={18} />
-      </button>
-      {confirm && (
-        <Dialog
-          title="Entscheidung bestätigen"
-          onClose={() => setConfirm(false)}
-        >
-          <p>
-            {target === "none"
-              ? noneLabel
-              : players.find((p) => p.id === target)?.name}
-          </p>
-          <button
-            className="primary"
-            onClick={() => {
-              if (onSubmit(target === "none" ? null : target))
-                setConfirm(false);
-            }}
-          >
-            Verbindlich bestätigen
-          </button>
-        </Dialog>
-      )}
+        Bestätigen
+      </ConfirmButton>
     </>
   );
 }
@@ -852,7 +818,6 @@ function VotePanel({
   const [ballots, setBallots] = useState<Record<string, string>>({});
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [mayorChoice, setMayorChoice] = useState("");
-  const [confirm, setConfirm] = useState(false);
   const v = s.vote!;
   const mayor = v.kind === "mayor";
   const name = (id: string | null) =>
@@ -1051,75 +1016,34 @@ function VotePanel({
           </div>
         )}
         <div className="action-footer">
-          <span className={counted > eligible.length ? "error" : "small muted"}>
-            {mode === "count"
-              ? counted > eligible.length
-                ? `${counted} Stimmen, aber nur ${eligible.length} Personen dürfen abstimmen.`
-                : `${counted} von ${eligible.length} Stimmen gezählt · Rest enthält sich`
-              : `${Object.keys(ballots).filter((id) => ballots[id]).length} / ${eligible.length} Stimmen erfasst`}
-          </span>
-          <button
-            className="primary"
-            disabled={!complete}
-            onClick={() => setConfirm(true)}
-          >
-            Stimmen prüfen
-            <ArrowRight size={18} />
-          </button>
+          <div className="step-summary" aria-live="polite">
+            {complete ? outcome : null}
+            <small className={counted > eligible.length ? "error" : "muted"}>
+              {mode === "count"
+                ? counted > eligible.length
+                  ? `${counted} Stimmen, aber nur ${eligible.length} Personen dürfen abstimmen.`
+                  : counted
+                    ? `${counted} von ${eligible.length} Stimmen gezählt · Rest enthält sich`
+                    : "Tippe pro Hand einmal auf die Person. Ist es eindeutig, reicht ein Tipp."
+                : `${Object.keys(ballots).filter((id) => ballots[id]).length} / ${eligible.length} Stimmen erfasst`}
+            </small>
+          </div>
+          <ConfirmButton disabled={!complete} onClick={submit}>
+            {max ? "Auswerten" : "Ohne Stimmen weiter"}
+          </ConfirmButton>
         </div>
       </section>
-      {confirm && (
-        <Dialog
-          title="Abstimmung verbindlich auswerten?"
-          onClose={() => setConfirm(false)}
-        >
-          {mode === "each" ? (
-            <div className="vote-review">
-              {eligible.map((p) => (
-                <div key={p.id}>
-                  <span>{p.name}</span>
-                  <strong>
-                    {ballots[p.id] === "none"
-                      ? "Enthaltung"
-                      : name(ballots[p.id])}
-                  </strong>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="vote-review">
-              {Object.entries(totals)
-                .sort((a, b) => b[1] - a[1])
-                .map(([id, n]) => (
-                  <div key={id}>
-                    <span>{name(id)}</span>
-                    <strong>
-                      {n} {n === 1 ? "Stimme" : "Stimmen"}
-                    </strong>
-                  </div>
-                ))}
-            </div>
-          )}
-          <p className="lead">{outcome}</p>
-          <button
-            className="primary"
-            onClick={() => {
-              if (submit()) setConfirm(false);
-            }}
-          >
-            Verbindlich bestätigen
-          </button>
-        </Dialog>
-      )}
     </>
   );
 }
 export function ResultScreen({
   s,
+  onRematch,
   onNew,
   onHome,
 }: {
   s: GameState;
+  onRematch: () => void;
   onNew: () => void;
   onHome: () => void;
 }) {
@@ -1159,12 +1083,15 @@ export function ResultScreen({
           </div>
         )}
         <div className="button-row center">
-          <button className="primary" onClick={onNew}>
-            Neue Partie mit gleichen Namen
-            <ArrowRight size={18} />
+          <button className="primary" onClick={onRematch}>
+            <RefreshCw size={18} />
+            Sofort nochmal, alles gleich
+          </button>
+          <button className="secondary" onClick={onNew}>
+            Gleiche Namen, Rollen anpassen
           </button>
           <button
-            className="secondary"
+            className="text-button"
             onClick={() =>
               downloadFile(
                 JSON.stringify(s, null, 2),

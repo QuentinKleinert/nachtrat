@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, ShieldCheck } from "lucide-react";
 import type { Task, Choice, Submission } from "../../server/types";
 import { roleInfo } from "../content/roles";
+import { PickButtons, togglePair } from "./Pick";
 
 export function ActionForm({
   task,
@@ -31,23 +32,19 @@ export function ActionForm({
     label: string,
     empty = "Verzichten",
   ) => (
-    <label>
-      {label}
-      <select
-        value={value}
-        onChange={(e) => {
-          set(e.target.value);
-          setChanged(true);
-        }}
-      >
-        <option value="">{empty}</option>
-        {task.targets.map((x) => (
-          <option key={x.id} value={x.id}>
-            {x.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <PickButtons
+      label={label}
+      options={[
+        ...task.targets,
+        // Leer heißt verzichten; das ist vorausgewählt.
+        { id: "", name: empty, quiet: true },
+      ]}
+      selected={[value]}
+      onPick={(id) => {
+        set(id);
+        setChanged(true);
+      }}
+    />
   );
   const choice = (): Choice =>
     task.kind === "thief"
@@ -146,27 +143,32 @@ export function ActionForm({
         </>
       ) : (
         <>
-          {select(
-            target,
-            setTarget,
-            task.kind === "vote" ? "Deine Stimme" : "Deine Auswahl",
-            task.kind === "cupid"
-              ? "Erste Person auswählen"
-              : task.kind === "vote"
+          {task.kind === "cupid" ? (
+            <PickButtons
+              label="Zwei Verliebte antippen"
+              options={task.targets}
+              selected={[target, second]}
+              onPick={(id) => {
+                const [a, b] = togglePair([target, second], id);
+                setTarget(a);
+                setSecond(b);
+                setChanged(true);
+              }}
+            />
+          ) : (
+            select(
+              target,
+              setTarget,
+              task.kind === "vote" ? "Deine Stimme" : "Deine Auswahl",
+              task.kind === "vote"
                 ? "Enthaltung"
                 : task.kind === "wildChild"
                   ? "Kein Vorbild"
                   : task.kind === "bigBadWolf" || task.kind === "whiteWolf"
                     ? "Niemanden reißen"
                     : "Verzichten",
+            )
           )}
-          {task.kind === "cupid" &&
-            select(
-              second,
-              setSecond,
-              "Zweite Person",
-              "Zweite Person auswählen",
-            )}
         </>
       )}
       <button

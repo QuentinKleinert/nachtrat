@@ -51,6 +51,34 @@ describe("Tischgerät", () => {
   });
 });
 
+describe("Sofort nochmal", () => {
+  it("teilt mit gleichen Leuten und Regeln direkt neu aus", () => {
+    const t = setup(
+      ["werewolf", "seer", "villager", "villager", "villager"],
+      { discussionSeconds: 0, wolfWin: "early" },
+      { table: true },
+    );
+    const before = structuredClone(t.room.settings);
+    const firstId = t.room.play!.game.gameId;
+    expect(() => t.command(t.host, "REMATCH")).toThrow(/laufende Partie/);
+    t.command(t.host, "ABORT", { reason: "Neue Runde" });
+    const player = t.room.members[1];
+    expect(() => t.command(player, "REMATCH")).toThrow(/Organisation/);
+    t.command(t.host, "REMATCH");
+    const g = t.room.play!.game;
+    expect(g.gameId).not.toBe(firstId);
+    expect(g.players.map((p) => p.name)).toEqual(
+      t.room.members.filter((m) => !m.spectator).map((m) => m.name),
+    );
+    expect(t.room.settings).toEqual(before);
+    expect(g).toMatchObject({ phase: "deal", round: 0, result: null });
+    // Alte Hinweise und Aktionen sind weg, das Tischgerät bleibt ohne Rolle.
+    expect(t.room.play!.hints).toEqual({});
+    expect(t.host.playerId).toBeNull();
+    expect(snapshot(t.room, player).task?.kind).toBe("ack");
+  });
+});
+
 describe("Erzähler", () => {
   it("führt durch Nacht und Morgen und nennt nur Öffentliches", () => {
     const t = setup(

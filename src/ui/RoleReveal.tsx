@@ -46,18 +46,23 @@ export function RoleReveal({
         <Eyebrow>
           Karte {index + 1} von {total}
         </Eyebrow>
-        <h1>
-          {stage === "handoff"
-            ? `Bitte an ${player.name} weitergeben.`
-            : `${player.name}, das bleibt unter uns.`}
-        </h1>
-        <p className="lead">
-          {stage === "handoff"
-            ? "Erst übernehmen, wenn nur du auf den Bildschirm schaust."
-            : "Lies in Ruhe. Die Karte bleibt offen, bis du sie verdeckst."}
-        </p>
+        {/* Offen zählt nur die Karte: Sie bekommt den ganzen Platz. */}
+        {stage !== "shown" && (
+          <>
+            <h1>
+              {stage === "handoff"
+                ? `Bitte an ${player.name} weitergeben.`
+                : `${player.name}, das bleibt unter uns.`}
+            </h1>
+            <p className="lead">
+              {stage === "handoff"
+                ? "Erst übernehmen, wenn nur du auf den Bildschirm schaust."
+                : "Lies in Ruhe. Die Karte bleibt offen, bis du sie verdeckst."}
+            </p>
+          </>
+        )}
         {stage === "shown" ? (
-          <div className="secret-card">
+          <div className="secret-card open">
             <span className="role-icon large">
               <RoleIcon role={player.role} size={58} />
             </span>

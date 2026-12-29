@@ -907,6 +907,28 @@ input[type="checkbox"] {
 .secret-card .eyebrow {
   font-size: 9px;
 }
+/* Aufgedeckt: groß genug, um sie auf Armlänge zu lesen. */
+.secret-card.open {
+  max-width: 660px;
+}
+.secret-card.open h2 {
+  font-size: clamp(42px, min(9vh, 11vw), 76px);
+  line-height: 1.1;
+}
+.secret-card.open p {
+  font-size: clamp(17px, min(2.6vh, 4.8vw), 21px);
+  line-height: 1.5;
+}
+.secret-card.open .eyebrow {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.secret-card.open .goal-note strong {
+  font-size: 17px;
+}
+.secret-card.open .goal-note .small {
+  font-size: 15px;
+}
 .goal-note {
   border-top: 1px solid var(--line);
   padding-top: 15px;
@@ -989,24 +1011,155 @@ input[type="checkbox"] {
 .gate-shell p {
   font-size: 14px;
 }
-.private-full main {
-  max-width: 660px;
-  margin: 8vh auto;
+/* Wird einer Person gezeigt: bildschirmfüllend groß. */
+.private-full {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2vh;
+  padding: 3vh 4vw;
   text-align: center;
 }
-.private-full .eyebrow {
+.private-full main {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 1.5vh;
 }
-.private-full h1 {
-  font-size: 35px;
-  margin-top: 25px;
+.private-for {
+  margin: 0;
+  color: var(--gold);
+  font-size: clamp(18px, 2.6vh, 28px);
+  letter-spacing: 1px;
 }
-.private-message {
-  white-space: pre-line;
-  font-size: 19px;
-  line-height: 1.8;
-  padding: 25px 0 35px;
+.private-icon {
+  color: var(--gold);
+}
+.private-icon svg {
+  width: 15vh;
+  height: 15vh;
+}
+.private-lead {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(24px, min(6vh, 7vw), 62px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.private-big {
+  margin: 0;
+  color: var(--gold-light);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+.private-text {
+  margin: 1vh 0 0;
+  max-width: 1100px;
   color: #e3dbcc;
+  font-size: clamp(22px, 4vh, 40px);
+  line-height: 1.35;
+}
+.private-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 20px;
+  width: 100%;
+  max-width: 1200px;
+}
+.private-cards section {
+  padding: 24px;
+  border: 1px solid #a58e5f;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #263440, #152432);
+}
+.private-cards span {
+  color: var(--gold);
+  font-size: 18px;
+}
+.private-cards h2 {
+  margin: 8px 0 12px;
+  font-size: clamp(34px, 6.5vh, 64px);
+  line-height: 1.1;
+}
+.private-cards p {
+  margin: 0;
+  font-size: clamp(18px, 2.8vh, 26px);
+  line-height: 1.4;
+  color: #e3dbcc;
+}
+.private-full > button {
+  min-height: 60px;
+  padding: 0 34px;
+  font-size: 18px;
+}
+/* Namen antippen statt aus einer Liste wählen. */
+.pick {
+  margin: 4px 0 18px;
+}
+.pick-label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 10px;
+}
+.pick-option {
+  min-height: 58px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+.pick-option:hover {
+  border-color: var(--gold);
+}
+.pick-option.quiet {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.pick-option[aria-pressed="true"] {
+  border-color: var(--gold);
+  border-style: solid;
+  background: var(--gold);
+  color: #15202c;
+  font-weight: 700;
+}
+.action-footer .step-summary {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.action-footer .step-summary small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.confirm-step {
+  min-height: 54px;
+  font-size: 16px;
+}
+.night-news {
+  margin: 0 0 10px;
+  font-size: 18px;
 }
 .game-shell {
   min-height: 100dvh;
@@ -2128,8 +2281,7 @@ details li {
     width: 100%;
     max-width: 360px;
   }
-  .gate-shell,
-  .private-full {
+  .gate-shell {
     padding: 25px 20px;
   }
   .gate-shell main {
@@ -2138,15 +2290,6 @@ details li {
   }
   .gate-shell h1 {
     font-size: 31px;
-  }
-  .private-full main {
-    margin: 55px auto;
-  }
-  .private-full h1 {
-    font-size: 31px;
-  }
-  .private-message {
-    font-size: 17px;
   }
   .public-main {
     padding: 38px 22px 20px;

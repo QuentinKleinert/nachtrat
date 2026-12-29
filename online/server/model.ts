@@ -711,6 +711,34 @@ export function advanceIfDue(r: Room, now: number) {
   closeWindow(r, now, false);
   return true;
 }
+/** Mischt und verteilt mit den aktuellen Leuten und Einstellungen des Raums. */
+function startGame(r: Room, now: number) {
+  const active = r.members
+    .filter((x) => x.id !== r.moderatorId && !x.spectator)
+    .sort((a, b) => a.seat - b.seat);
+  if (r.settings.mode === "moderated" && !r.moderatorId)
+    fail("MODERATOR", "Die Spielleitung fehlt.");
+  const config = {
+    ...r.settings,
+    names: active.map((x) => x.name),
+    moderator:
+      r.members.find((x) => x.id === r.moderatorId)?.name ?? "Automatisch",
+    moderatorPin: "",
+  };
+  const errors = validateSetup(config).errors;
+  if (errors.length) fail("SETUP", errors.join(" "));
+  const game = createGame(config);
+  active.forEach((x, i) => (x.playerId = game.players[i].id));
+  r.play = {
+    engineVersion: ENGINE_VERSION,
+    rulesetVersion: RULESET_VERSION,
+    game,
+    window: windowFor(r, now, "deal"),
+    hints: {},
+    audit: [],
+    history: [],
+  };
+}
 export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
   const payload = e.payload;
   if (
@@ -784,33 +812,9 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
     case "START": {
       mustOrganize(r, m);
       if (p) fail("STARTED", "Diese Partie wurde bereits gestartet.");
-      const active = r.members
-        .filter((x) => x.id !== r.moderatorId && !x.spectator)
-        .sort((a, b) => a.seat - b.seat);
       if (!r.members.every((x) => x.ready))
         fail("READY", "Alle Personen müssen bereit sein.");
-      if (r.settings.mode === "moderated" && !r.moderatorId)
-        fail("MODERATOR", "Die Spielleitung fehlt.");
-      const config = {
-        ...r.settings,
-        names: active.map((x) => x.name),
-        moderator:
-          r.members.find((x) => x.id === r.moderatorId)?.name ?? "Automatisch",
-        moderatorPin: "",
-      };
-      const errors = validateSetup(config).errors;
-      if (errors.length) fail("SETUP", errors.join(" "));
-      const game = createGame(config);
-      active.forEach((x, i) => (x.playerId = game.players[i].id));
-      r.play = {
-        engineVersion: ENGINE_VERSION,
-        rulesetVersion: RULESET_VERSION,
-        game,
-        window: windowFor(r, now, "deal"),
-        hints: {},
-        audit: [],
-        history: [],
-      };
+      startGame(r, now);
       break;
     }
     case "ACTION":
@@ -996,6 +1000,13 @@ export function applyCommand(r: Room, m: Member, e: Envelope, now: number) {
       setWindow(r, now, "gameOver");
       break;
     }
+    case "REMATCH":
+      // Gleiche Leute, gleiche Regeln: ohne Lobby direkt neu austeilen.
+      mustOrganize(r, m);
+      if (p?.game.phase !== "gameOver")
+        fail("PHASE", "Beende zuerst die laufende Partie.");
+      startGame(r, now);
+      break;
     case "NEW_GAME":
       mustOrganize(r, m);
       if (p?.game.phase !== "gameOver")

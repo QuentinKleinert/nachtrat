@@ -9,7 +9,6 @@ import {
   Upload,
   Download,
   AlertCircle,
-  EyeOff,
 } from "lucide-react";
 import type { Action, Config, GameState } from "./game/types";
 import { createGame, reduceCommand } from "./game/reducer";
@@ -27,6 +26,8 @@ import { RoleReveal } from "./ui/RoleReveal";
 import { ModeratorScreen, ResultScreen } from "./ui/ModeratorScreen";
 import type { ShowPrivate } from "./ui/ModeratorScreen";
 import { PublicScreen } from "./ui/PublicScreen";
+import { PrivateScreen } from "./ui/PrivateScreen";
+import { keepScreenOn } from "./ui/voice";
 export default function App() {
   const [loaded] = useState(readGame);
   const [game, setGame] = useState<GameState | null>(loaded.game);
@@ -115,6 +116,20 @@ export default function App() {
       document.removeEventListener("visibilitychange", hide);
     };
   }, []);
+  // Während einer Partie geht der Bildschirm nicht von selbst aus.
+  const playing = screen === "game" && !!game && game.phase !== "gameOver";
+  useEffect(() => {
+    if (!playing) return;
+    const wake = () => {
+      if (document.visibilityState === "visible") void keepScreenOn(true);
+    };
+    wake();
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      void keepScreenOn(false);
+    };
+  }, [playing]);
   useEffect(() => {
     if (!privateCard) return;
     const escape = (e: KeyboardEvent) => {
@@ -135,11 +150,22 @@ export default function App() {
       }
       try {
         if (game?.revision !== old.revision) return false;
-        const next = reduceCommand(old, {
+        let next = reduceCommand(old, {
           ...a,
           actionId: crypto.randomUUID(),
           revision: old.revision,
         });
+        // Ohne offenen Jägerschuss ist nach der Ansage nichts mehr zu tun.
+        // Rückgängig führt in einem Schritt zurück vor die Ansage.
+        if (a.type === "ANNOUNCE" && !next.resolution!.hunters.length)
+          next = {
+            ...reduceCommand(next, {
+              type: "FINISH_RESOLUTION",
+              actionId: crypto.randomUUID(),
+              revision: next.revision,
+            }),
+            undoHistory: next.undoHistory,
+          };
         saveGame(next, old);
         current.current = next;
         setGame(next);
@@ -221,25 +247,10 @@ export default function App() {
   let content;
   if (privateCard) {
     content = (
-      <div className="private-full">
-        <Brand />
-        <main>
-          <Eyebrow>Private Auskunft</Eyebrow>
-          <LockKeyhole size={35} className="gold" />
-          <h1>{privateCard.title}</h1>
-          <div className="private-message">{privateCard.text}</div>
-          <button
-            className="primary"
-            onClick={() => {
-              privateCard.after?.();
-              setPrivateCard(null);
-            }}
-          >
-            <EyeOff size={18} />
-            Verbergen & zum Moderator
-          </button>
-        </main>
-      </div>
+      <PrivateScreen
+        message={privateCard}
+        onHide={() => setPrivateCard(null)}
+      />
     );
   } else if (screen === "setup")
     content = (
@@ -316,6 +327,7 @@ export default function App() {
       content = (
         <ResultScreen
           s={game}
+          onRematch={() => start(game.config)}
           onNew={() => newGame(true)}
           onHome={() => setScreen("home")}
         />
@@ -533,8 +545,11 @@ export default function App() {
             Die bisherige Partie bleibt während der Einrichtung erhalten. Erst
             beim verbindlichen Mischen wird sie ersetzt.
           </p>
-          <button className="primary" onClick={() => newGame()}>
-            Neue Partie einrichten
+          <button className="primary" onClick={() => newGame(true)}>
+            Mit den bisherigen Namen einrichten
+          </button>
+          <button className="text-button" onClick={() => newGame()}>
+            Ganz neu beginnen
           </button>
         </Dialog>
       )}

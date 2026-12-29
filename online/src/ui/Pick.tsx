@@ -1,0 +1,105 @@
+// Antippen statt Listen: Namen als große Knöpfe und ein Bestätigen-Knopf.
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
+
+export function PickButtons({
+  label,
+  options,
+  selected,
+  onPick,
+}: {
+  label: string;
+  options: { id: string; name: string; quiet?: boolean }[];
+  selected: string[];
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div className="pick" role="group" aria-label={label}>
+      <span className="pick-label">{label}</span>
+      <div className="pick-grid">
+        {options.map((o) => (
+          <button
+            type="button"
+            key={o.id}
+            className={`pick-option ${o.quiet ? "quiet" : ""}`}
+            aria-pressed={selected.includes(o.id)}
+            onClick={() => onPick(o.id)}
+          >
+            {o.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+/**
+ * Zwei Personen auswählen: Nochmal antippen löst die Wahl, eine dritte Person
+ * ersetzt die zuerst gewählte.
+ */
+export function togglePair([a, b]: [string, string], id: string) {
+  if (id === a) return [b, ""] as const;
+  if (id === b) return [a, ""] as const;
+  return !a
+    ? ([id, ""] as const)
+    : !b
+      ? ([a, id] as const)
+      : ([b, id] as const);
+}
+export function TargetPicker({
+  players,
+  value,
+  onChange,
+  label = "Ziel wählen",
+  allowNone = true,
+  noneLabel = "Aussetzen / kein Ziel",
+}: {
+  players: { id: string; name: string }[];
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+  allowNone?: boolean;
+  noneLabel?: string;
+}) {
+  return (
+    <PickButtons
+      label={label}
+      options={[
+        ...players.map((p) => ({ id: p.id, name: p.name })),
+        ...(allowNone ? [{ id: "none", name: noneLabel, quiet: true }] : []),
+      ]}
+      selected={[value]}
+      onPick={onChange}
+    />
+  );
+}
+/**
+ * Ein Klick genügt, denn „Rückgängig“ gibt es immer. Direkt nach dem Wechsel
+ * ist der Knopf kurz gesperrt: Ein Doppelklick überspringt so keinen Schritt.
+ */
+export function ConfirmButton({
+  children,
+  disabled = false,
+  onClick,
+}: {
+  children: ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setArmed(true), 450);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <button
+      type="button"
+      className="primary confirm-step"
+      disabled={disabled || !armed}
+      onClick={onClick}
+    >
+      {children}
+      <ArrowRight size={18} />
+    </button>
+  );
+}

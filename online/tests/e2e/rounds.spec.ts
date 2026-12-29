@@ -175,11 +175,17 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
       await expect.poll(spoken).toContain("Es wird Tag. Das Dorf erwacht.");
       await button(host, "Abstimmung beginnen").click();
       const voteFor = async (p: Page) => {
-        await expect(p.getByLabel("Deine Stimme")).toBeVisible();
+        await expect(
+          p.getByRole("group", { name: "Deine Stimme" }),
+        ).toBeVisible();
         if (p !== wolf)
           await p
-            .getByLabel("Deine Stimme")
-            .selectOption(latest.get(wolf)!.self.playerId!);
+            .getByRole("group", { name: "Deine Stimme" })
+            .getByRole("button", {
+              name: latest.get(wolf)!.self.name,
+              exact: true,
+            })
+            .click();
         await button(p, "Verbindlich bestätigen").click();
       };
       const first = actors.find((p) => p !== wolf)!;
@@ -208,8 +214,20 @@ test("Acht Handys spielen moderiert und automatisch bis zum Dorfsieg", async ({
         host.getByRole("heading", { name: "Das Dorf gewinnt." }),
       ).toBeVisible({ timeout: 55000 });
       await expect.poll(spoken).toContain("Das Dorf gewinnt!");
-      if (moderated) await button(host, "Neue Partie in diesem Raum").click();
+      if (moderated)
+        await button(host, "Zurück in die Lobby, Rollen anpassen").click();
     }
+    // Sofort nochmal: ohne Lobby und ohne Bereitmelden bekommen alle neue Karten.
+    const finished = latest.get(host)!.public.gameId;
+    await button(host, "Sofort nochmal, alles gleich").click();
+    for (const p of pages)
+      await expect(
+        p.getByText("Lies deine Rolle in Ruhe.", { exact: true }),
+      ).toBeVisible();
+    await expect(
+      host.getByText(`0 von ${pages.length} haben ihre Karte gelesen`),
+    ).toBeVisible();
+    expect(latest.get(host)!.public.gameId).not.toBe(finished);
   } finally {
     await Promise.all([...pages, table].map((p) => p.context().close()));
   }

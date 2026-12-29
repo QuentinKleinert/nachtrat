@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 export const AUTO_READ_KEY = "nachtrat.autoRead";
 export const autoRead = () => localStorage.getItem(AUTO_READ_KEY) === "on";
-import { Eye, ArrowRight, Info, Volume2 } from "lucide-react";
-import type { Action, GameState, Player } from "../game/types";
+import { Eye, Info, Volume2 } from "lucide-react";
+import type { Action, GameState } from "../game/types";
 import {
   foxInformation,
   getLegalTargets,
@@ -13,43 +13,10 @@ import {
   witchInformation,
 } from "../game/rules";
 import { roleInfo, nightNames, calls } from "../content/roles";
-import { Dialog, Eyebrow, RoleIcon } from "./common";
+import { Eyebrow, RoleIcon } from "./common";
+import { ConfirmButton, PickButtons, TargetPicker, togglePair } from "./Pick";
 import { speak as say, stopSpeaking } from "./voice";
 import type { ShowPrivate } from "./ModeratorScreen";
-export function TargetPicker({
-  players,
-  value,
-  onChange,
-  label = "Ziel wählen",
-  allowNone = true,
-  noneLabel = "Aussetzen / kein Ziel",
-}: {
-  players: Player[];
-  value: string;
-  onChange: (v: string) => void;
-  label?: string;
-  allowNone?: boolean;
-  noneLabel?: string;
-}) {
-  return (
-    <label>
-      {label}
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">Bitte wählen …</option>
-        {players.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-        {allowNone && <option value="none">{noneLabel}</option>}
-      </select>
-    </label>
-  );
-}
 export function NightStepPanel({
   s,
   send,
@@ -66,7 +33,6 @@ export function NightStepPanel({
   const [heal, setHeal] = useState(false);
   const [poison, setPoison] = useState("none");
   const [infect, setInfect] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const actors =
     step === "werewolf"
       ? pack(s)
@@ -116,10 +82,13 @@ export function NightStepPanel({
     };
     if (step === "seer" && target !== "none" && !item.phantom) {
       const info = seerInformation(s, target);
+      const role = s.players.find((p) => p.id === target)!.role;
       if (send(action))
         showPrivate({
-          title: `Für die Seherin · ${pName(target)}`,
-          text: info,
+          title: "Für die Seherin",
+          lead: `${pName(target)} ist`,
+          big: info,
+          ...(s.config.seerMode === "exact" ? { icon: role } : {}),
         });
       return;
     }
@@ -127,16 +96,50 @@ export function NightStepPanel({
       const found = foxInformation(s, target);
       if (send(action))
         showPrivate({
-          title: `Für den Fuchs · ${pName(target)} und Nachbarn`,
+          title: "Für den Fuchs",
+          lead: `${pName(target)} und die beiden Nachbarn`,
+          big: found ? "Ja, Wolf!" : "Nein",
           text: found
-            ? "Ja: Unter diesen drei ist mindestens ein Werwolf."
-            : "Nein: Hier ist kein Werwolf. Der Fuchs verliert seine Spürnase.",
+            ? "Unter diesen drei ist mindestens ein Werwolf."
+            : "Hier ist kein Werwolf. Du verlierst deine Spürnase.",
         });
       return;
     }
     send(action);
   };
   const pair = s.lovers?.map((id) => pName(id)).join(" & ");
+  const shows =
+    (step === "seer" || step === "fox") &&
+    !item.phantom &&
+    !!target &&
+    target !== "none";
+  const summary = item.phantom
+    ? "Kurz warten wie sonst auch, dann weiter."
+    : step === "cupid"
+      ? `${pName(target)} und ${pName(second)} werden verbunden.`
+      : step === "thief"
+        ? target === "none"
+          ? "Der Dieb bleibt Dieb."
+          : `Der Dieb übernimmt ${roleInfo[s.reserveCards[Number(target)]].name}.`
+        : step === "witch"
+          ? `Heilung: ${heal ? "einsetzen" : "behalten"}. Gift: ${poison === "none" ? "behalten" : pName(poison)}.`
+          : step === "lovers"
+            ? "Paar informiert? Dann schließt es die Augen."
+            : step === "raven"
+              ? target === "none"
+                ? "Der Rabe markiert niemanden."
+                : `Der Rabe markiert ${pName(target)}.`
+              : step === "urwolf"
+                ? infect
+                  ? `${pName(s.nightDraft.wolfTarget)} wird infiziert und gehört ab jetzt zum Rudel.`
+                  : "Der Urwolf infiziert diese Nacht nicht."
+                : step === "sisters"
+                  ? "Schwestern informiert? Dann schließen sie die Augen."
+                  : step === "wildChild"
+                    ? target === "none"
+                      ? "Das Wilde Kind wählt kein Vorbild."
+                      : `${pName(target)} wird das Vorbild des Wilden Kindes.`
+                    : `Ziel: ${target === "none" ? "keine Aktion" : pName(target)}.`;
   function speak() {
     stopSpeaking();
     say(calls[step]);
@@ -251,11 +254,16 @@ export function NightStepPanel({
                 className="secondary"
                 onClick={() =>
                   showPrivate({
-                    title: "Nur für die Schwestern",
+                    title: "Für die Schwestern",
+                    lead: actors.length > 1 ? "Ihr seid Schwestern" : "",
+                    big:
+                      actors.length > 1
+                        ? actors.map((p) => p.name).join(" & ")
+                        : "Du bist allein",
                     text:
                       actors.length > 1
-                        ? `${activeNames} sind Schwestern. Ihr gehört beide zum Dorf.`
-                        : `${activeNames}: Deine Schwester ist nicht im Spiel.`,
+                        ? "Ihr gehört beide zum Dorf."
+                        : "Deine Schwester ist nicht im Spiel.",
                   })
                 }
               >
@@ -302,24 +310,16 @@ export function NightStepPanel({
               </p>
             )}
             {step === "cupid" && (
-              <div className="form-grid">
-                <TargetPicker
-                  label="Erste Person"
-                  players={getLegalTargets(s, "cupid")}
-                  value={target}
-                  onChange={setTarget}
-                  allowNone={false}
-                />
-                <TargetPicker
-                  label="Zweite Person"
-                  players={getLegalTargets(s, "cupid").filter(
-                    (p) => p.id !== target,
-                  )}
-                  value={second}
-                  onChange={setSecond}
-                  allowNone={false}
-                />
-              </div>
+              <PickButtons
+                label="Zwei Verliebte antippen"
+                options={getLegalTargets(s, "cupid")}
+                selected={[target, second]}
+                onPick={(id) => {
+                  const [a, b] = togglePair([target, second], id);
+                  setTarget(a);
+                  setSecond(b);
+                }}
+              />
             )}
             {step === "thief" && (
               <>
@@ -327,34 +327,27 @@ export function NightStepPanel({
                   className="secondary"
                   onClick={() =>
                     showPrivate({
-                      title: "Die Reserve · nur für den Dieb",
-                      text: s.reserveCards
-                        .map(
-                          (r, i) =>
-                            `Karte ${i + 1}: ${roleInfo[r].name}. ${roleInfo[r].description}`,
-                        )
-                        .join("\n\n"),
+                      title: "Für den Dieb",
+                      lead: "Wähle eine Karte oder bleib Dieb",
+                      cards: s.reserveCards,
                     })
                   }
                 >
                   <Eye size={17} />
                   Reserve privat zeigen
                 </button>
-                <label>
-                  Entscheidung des Diebes
-                  <select
-                    value={target}
-                    onChange={(e) => setTarget(e.target.value)}
-                  >
-                    <option value="">Bitte wählen …</option>
-                    {s.reserveCards.map((r, i) => (
-                      <option value={i} key={i}>
-                        Karte {i + 1}: {roleInfo[r].name} übernehmen
-                      </option>
-                    ))}
-                    <option value="none">Dieb bleiben</option>
-                  </select>
-                </label>
+                <PickButtons
+                  label="Entscheidung des Diebes"
+                  options={[
+                    ...s.reserveCards.map((r, i) => ({
+                      id: String(i),
+                      name: `Karte ${i + 1}: ${roleInfo[r].name}`,
+                    })),
+                    { id: "none", name: "Dieb bleiben", quiet: true },
+                  ]}
+                  selected={[target]}
+                  onPick={setTarget}
+                />
               </>
             )}
             {step === "lovers" && (
@@ -367,8 +360,10 @@ export function NightStepPanel({
                   className="secondary"
                   onClick={() =>
                     showPrivate({
-                      title: "Nur für die Verliebten",
-                      text: `${pair}\n\n${pairTeam(s) ? "Ihr seid ein eigenständiges Paar-Team. Ihr gewinnt ausschließlich, wenn ihr beide als einzige Personen lebt. Ein Jester-Soloziel ist dadurch ersetzt." : "Ihr behaltet eure bisherigen Siegziele. Ein Jester behält seinen Solosieg durch direkte Tagesabwahl."}\n\nStirbt einer, stirbt der andere mit. Keine Tagesabwahl, Giftwahl oder Jägerwahl gegen den Partner.`,
+                      title: "Für die Verliebten",
+                      lead: "Ihr seid verliebt",
+                      big: pair,
+                      text: `Stirbt einer, stirbt der andere mit. ${pairTeam(s) ? "Ihr gewinnt nur, wenn ihr beide als Letzte übrig seid." : "Ihr gewinnt weiter mit euren bisherigen Teams."}`,
                     })
                   }
                 >
@@ -383,8 +378,19 @@ export function NightStepPanel({
                   className="secondary"
                   onClick={() =>
                     showPrivate({
-                      title: "Nur für die Hexe",
-                      text: `${witch.healAvailable ? (witch.wolfTarget ? `Vorgesehenes Wolfsopfer: ${pName(witch.wolfTarget)}. Das ist noch kein endgültiger Tod.` : "Kein Wolfsangriff. Heilung ist nicht möglich.") : "Dein Heiltrank ist verbraucht. Das Wolfsziel bleibt verborgen."}\n\nGifttrank: ${witch.poisonAvailable ? "verfügbar" : "verbraucht"}. Du erfährst keinen Leibwächterschutz.`,
+                      title: "Für die Hexe",
+                      ...(witch.healAvailable
+                        ? {
+                            lead: "Die Wölfe greifen an",
+                            big: witch.wolfTarget
+                              ? pName(witch.wolfTarget)
+                              : "Niemanden",
+                          }
+                        : {
+                            lead: "Das Opfer bleibt verborgen",
+                            big: "Heiltrank verbraucht",
+                          }),
+                      text: `Heiltrank: ${witch.healAvailable ? "verfügbar" : "verbraucht"} · Gifttrank: ${witch.poisonAvailable ? "verfügbar" : "verbraucht"}`,
                     })
                   }
                 >
@@ -429,65 +435,23 @@ export function NightStepPanel({
           </>
         )}
         <div className="action-footer">
-          <p className="small muted">
-            Auswahl bleibt bis zur Bestätigung ein Entwurf.
+          <p className="step-summary" aria-live="polite">
+            {ready ? summary : "Tippe einen Namen an."}
+            {step === "bodyguard" && target === "none" && !item.phantom && (
+              <small className="warning">
+                Der Schutz fällt aus, das Vorziel wird zurückgesetzt.
+              </small>
+            )}
           </p>
-          <button
-            className="primary"
-            disabled={!ready}
-            onClick={() => setConfirm(true)}
-          >
-            Entscheidung prüfen
-            <ArrowRight size={18} />
-          </button>
+          <ConfirmButton disabled={!ready} onClick={perform}>
+            {shows
+              ? "Ergebnis zeigen"
+              : item.phantom || step === "lovers" || step === "sisters"
+                ? "Weiter"
+                : "Bestätigen"}
+          </ConfirmButton>
         </div>
       </section>
-      {confirm && (
-        <Dialog
-          title="Nachtschritt bestätigen"
-          onClose={() => setConfirm(false)}
-        >
-          <p>
-            {item.phantom
-              ? "Scheinaufruf beenden, nachdem ihr ausreichend gewartet habt."
-              : step === "cupid"
-                ? `${pName(target)} und ${pName(second)} werden verbunden.`
-                : step === "thief"
-                  ? target === "none"
-                    ? "Der Dieb bleibt Dieb."
-                    : `Der Dieb übernimmt ${roleInfo[s.reserveCards[Number(target)]].name}.`
-                  : step === "witch"
-                    ? `Heilung: ${heal ? "einsetzen" : "behalten"}. Gift: ${poison === "none" ? "behalten" : pName(poison)}.`
-                    : step === "lovers"
-                      ? "Das Paar wurde privat informiert und schließt die Augen."
-                      : step === "raven"
-                        ? target === "none"
-                          ? "Der Rabe markiert niemanden."
-                          : `Der Rabe markiert ${pName(target)}.`
-                        : step === "urwolf"
-                          ? infect
-                            ? `${pName(s.nightDraft.wolfTarget)} wird infiziert und gehört ab jetzt zum Rudel.`
-                            : "Der Urwolf infiziert diese Nacht nicht."
-                          : step === "sisters"
-                            ? "Die Schwestern wurden privat informiert und schließen die Augen."
-                            : step === "wildChild"
-                              ? target === "none"
-                                ? "Das Wilde Kind wählt kein Vorbild."
-                                : `${pName(target)} wird das Vorbild des Wilden Kindes.`
-                              : `Ziel: ${target === "none" ? "keine Aktion" : pName(target)}.`}
-          </p>
-          {step === "bodyguard" && target === "none" && !item.phantom && (
-            <p className="warning">
-              Du überspringst eine verfügbare Schutzaktion. Das Vorziel wird
-              zurückgesetzt.
-            </p>
-          )}
-          <p className="small muted">Danach schläft diese Rolle wieder ein.</p>
-          <button className="primary" onClick={perform}>
-            Verbindlich bestätigen
-          </button>
-        </Dialog>
-      )}
     </>
   );
 }

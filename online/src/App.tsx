@@ -678,13 +678,22 @@ export default function App({
                         </p>
                       )}
                       {v.self.organizer && (
-                        <button
-                          className="primary"
-                          disabled={busy}
-                          onClick={() => void send("NEW_GAME")}
-                        >
-                          <RotateCcw size={18} /> Neue Partie in diesem Raum
-                        </button>
+                        <div className="button-row">
+                          <button
+                            className="primary"
+                            disabled={busy || !online}
+                            onClick={() => void send("REMATCH")}
+                          >
+                            <RotateCcw size={18} /> Sofort nochmal, alles gleich
+                          </button>
+                          <button
+                            className="secondary"
+                            disabled={busy || !online}
+                            onClick={() => void send("NEW_GAME")}
+                          >
+                            Zurück in die Lobby, Rollen anpassen
+                          </button>
+                        </div>
                       )}
                     </section>
                   )}

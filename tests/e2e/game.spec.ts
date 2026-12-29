@@ -24,10 +24,18 @@ async function stored(page: Page): Promise<GameState> {
     JSON.parse(localStorage.getItem("nachtrat.game.v1")!),
   );
 }
+/** Der eine Knopf, der den Schritt abschließt. */
 async function confirm(page: Page) {
-  await page
-    .getByRole("button", { name: "Verbindlich bestätigen", exact: true })
-    .click();
+  await page.locator(".confirm-step").click();
+}
+/** Tippt einen Namen an, ohne Namen die Möglichkeit „verzichten“. */
+async function tap(page: Page, name: string | null, label = "Ziel wählen") {
+  const group = page.getByRole("group", { name: label, exact: true });
+  await (
+    name
+      ? group.getByRole("button", { name, exact: true })
+      : group.locator(".quiet")
+  ).click();
 }
 async function unlock(page: Page) {
   await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
@@ -107,35 +115,26 @@ async function vote(page: Page, s: GameState, target: string | null) {
       .getByLabel(`Stimme von ${p.name}`, { exact: true })
       .selectOption(selected ?? "none");
   }
-  await page.getByRole("button", { name: "Stimmen prüfen" }).click();
   await confirm(page);
 }
 async function nightStep(page: Page, s: GameState) {
   const item = getNightSchedule(s).find((x) => x.step === s.nightStep)!;
   if (!item.phantom) {
     if (["seer", "bodyguard", "werewolf"].includes(item.step))
-      await page
-        .getByLabel("Ziel wählen", { exact: true })
-        .selectOption(
-          item.step === "werewolf"
-            ? (getLegalTargets(s, "werewolf")[0]?.id ?? "none")
-            : "none",
-        );
-    if (item.step === "thief")
-      await page.getByLabel("Entscheidung des Diebes").selectOption("none");
+      await tap(
+        page,
+        item.step === "werewolf"
+          ? (getLegalTargets(s, "werewolf")[0]?.name ?? null)
+          : null,
+      );
+    if (item.step === "thief") await tap(page, null, "Entscheidung des Diebes");
   }
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
   await confirm(page);
 }
 async function resolution(page: Page, s: GameState) {
-  if (!s.resolution!.announced)
-    await page.getByRole("button", { name: "Ansage erfolgt" }).click();
-  else if (s.resolution!.hunters.length) {
-    await page.getByLabel("Ziel wählen", { exact: true }).selectOption("none");
-    await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
-    await confirm(page);
-  } else
-    await page.getByRole("button", { name: "Auflösung abschließen" }).click();
+  if (s.resolution!.announced && s.resolution!.hunters.length)
+    await tap(page, null);
+  await confirm(page);
 }
 test("8 Personen: Einrichtung, sichere Verteilung, vollständige Partie, Reload, neue Runde", async ({
   page,
@@ -191,9 +190,6 @@ test("8 Personen: Einrichtung, sichere Verteilung, vollständige Partie, Reload,
         await nightStep(page, s);
         break;
       case "nightReview":
-        await page
-          .getByRole("button", { name: "Morgen auswerten", exact: true })
-          .click();
         await confirm(page);
         break;
       case "resolution":
@@ -218,10 +214,7 @@ test("8 Personen: Einrichtung, sichere Verteilung, vollständige Partie, Reload,
         await vote(page, s, alive(s).find((p) => p.role === "werewolf")!.id);
         break;
       case "succession":
-        await page
-          .getByLabel("Ziel wählen", { exact: true })
-          .selectOption("none");
-        await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+        await tap(page, null);
         await confirm(page);
         break;
       default:
@@ -234,7 +227,7 @@ test("8 Personen: Einrichtung, sichere Verteilung, vollständige Partie, Reload,
     page.getByRole("heading", { name: "Das Dorf sieht den Morgen." }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Neue Partie mit gleichen Namen" })
+    .getByRole("button", { name: "Gleiche Namen, Rollen anpassen" })
     .click();
   await page.getByRole("button", { name: "Weiter", exact: true }).click();
   await expect(page.getByLabel("Name Spieler 1", { exact: true })).toHaveValue(
@@ -253,15 +246,14 @@ test("Dieb übernimmt Hexe; Einzelkarte enthält keine Moderator-DOM-Daten", asy
   await importFixture(page, s);
   await page.getByRole("button", { name: "Reserve privat zeigen" }).click();
   await expect(
-    page.getByRole("heading", { name: "Die Reserve · nur für den Dieb" }),
+    page.getByRole("heading", { name: "Hexe", exact: true }),
   ).toBeVisible();
   expect(await page.locator(".roster,.game-footer,.phase-rail").count()).toBe(
     0,
   );
   expect(await page.locator("body").innerText()).not.toContain("Ausgelassen");
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
-  await page.getByLabel("Entscheidung des Diebes").selectOption("0");
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await tap(page, "Karte 1: Hexe", "Entscheidung des Diebes");
   await confirm(page);
   expect((await stored(page)).players[2].role).toBe("witch");
   while ((await stored(page)).nightStep !== "witch")
@@ -275,12 +267,8 @@ test("Dieb übernimmt Hexe; Einzelkarte enthält keine Moderator-DOM-Daten", asy
   expect(await page.locator(".roster").count()).toBe(0);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
   await page.getByLabel("Heiltrank einsetzen").check();
-  await page.getByLabel("Gifttrank", { exact: true }).selectOption("0");
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await tap(page, "Anna", "Gifttrank");
   await confirm(page);
-  await page
-    .getByRole("button", { name: "Morgen auswerten", exact: true })
-    .click();
   await confirm(page);
   expect((await stored(page)).potions).toEqual({ heal: false, poison: false });
 });
@@ -301,14 +289,13 @@ test("Gemischtes Paar: Information geheim, Jägerfolge, Paarsieg", async ({
   s.phase = "night";
   s.nightStep = "cupid";
   await importFixture(page, s);
-  await page.getByLabel("Erste Person").selectOption("0");
-  await page.getByLabel("Zweite Person").selectOption("4");
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await tap(page, "Anna", "Zwei Verliebte antippen");
+  await tap(page, "Emma", "Zwei Verliebte antippen");
   await confirm(page);
   await page.getByRole("button", { name: "Paar privat informieren" }).click();
   const text = await page.locator("body").innerText();
   expect(text).toContain("Anna & Emma");
-  expect(text).toContain("eigenständiges Paar-Team");
+  expect(text).toContain("wenn ihr beide als Letzte übrig seid");
   expect(text).not.toContain("Werwolf");
   expect(await page.locator(".roster").count()).toBe(0);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
@@ -342,7 +329,6 @@ test("Jester gewinnt nur durch reguläre Tagesabstimmung", async ({ page }) => {
   await importFixture(page, s);
   await page.getByRole("button", { name: "Zur Abstimmung" }).click();
   await vote(page, await stored(page), "2");
-  await resolution(page, await stored(page));
   await resolution(page, await stored(page));
   await expect(
     page.getByRole("heading", { name: "Der letzte Lacher gehört dir." }),
@@ -560,13 +546,10 @@ test("Hände zählen: Rabe, Gleichstand und Bürgermeister-Stichentscheid", asyn
   await expect(page.getByText("gesamt 5")).toBeVisible();
   await tap("Anna", 1);
   await expect(page.getByText("9 Stimmen, aber nur 8")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Stimmen prüfen" }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Auswerten" })).toBeDisabled();
   await page
     .getByRole("button", { name: "Eine Stimme für Anna abziehen" })
     .click();
-  await page.getByRole("button", { name: "Stimmen prüfen" }).click();
   await expect(page.getByText("Gleichstand: Anna, David")).toBeVisible();
   await confirm(page);
   await expect(
@@ -634,38 +617,32 @@ test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat ge
   await page
     .getByRole("button", { name: "Schwestern privat informieren" })
     .click();
-  await expect(page.getByText("Clara und David sind Schwestern")).toBeVisible();
+  await expect(page.getByText("Clara & David")).toBeVisible();
   await page.keyboard.press("Escape");
   await unlock(page).catch(() => {});
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
   await confirm(page);
   // Seherin
-  await page.getByLabel("Ziel wählen", { exact: true }).selectOption("none");
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await tap(page, null);
   await confirm(page);
   // Fuchs
   await expect(
     page.getByRole("heading", { name: "Der Fuchs erwacht." }),
   ).toBeVisible();
-  await page.getByLabel("Ziel wählen", { exact: true }).selectOption("6");
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await tap(page, names[6]);
   await confirm(page);
-  await expect(page.getByText("Nein: Hier ist kein Werwolf.")).toBeVisible();
+  await expect(page.getByText("Hier ist kein Werwolf.")).toBeVisible();
   await page.keyboard.press("Escape");
   await unlock(page).catch(() => {});
   // Rudel
   await expect(page.getByText("Private Aktion · Anna und Ben")).toBeVisible();
-  await page.getByLabel("Ziel wählen", { exact: true }).selectOption("5");
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
+  await tap(page, names[5]);
   await confirm(page);
   // Urwolf
   await expect(
     page.getByRole("heading", { name: "Der Urwolf erwacht." }),
   ).toBeVisible();
   await page.getByLabel(/Infizieren statt töten/).check();
-  await page.getByRole("button", { name: "Entscheidung prüfen" }).click();
   await confirm(page);
-  await page.getByRole("button", { name: "Morgen auswerten" }).click();
   await confirm(page);
   await expect(page.getByText("Niemand ist ausgeschieden.")).toBeVisible();
   await expect(
@@ -678,4 +655,100 @@ test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat ge
   expect(await page.locator("body").innerText()).not.toMatch(
     /Rudel|infiz|Urwolf/i,
   );
+});
+
+for (const [width, height] of [
+  [1366, 768],
+  [820, 1180],
+  [390, 844],
+])
+  test(`Seherin: Rolle bildschirmfüllend lesbar bei ${width} × ${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    // Kürzester, längster und ein häufiger Rollenname.
+    const s = fixture(["werewolf", "seer", "fox", "bigBadWolf", "elder"]);
+    s.config.specialRoles = ["seer", "fox", "bigBadWolf", "elder"];
+    s.config.wolfCount = 2;
+    s.phase = "night";
+    s.nightStep = "seer";
+    s.round = 2;
+    for (const [target, role] of [
+      ["Clara", "Fuchs"],
+      ["David", "Großer böser Wolf"],
+      ["Finn", "Dorfbewohner"],
+    ]) {
+      await importFixture(page, s);
+      await tap(page, target);
+      await page.getByRole("button", { name: "Ergebnis zeigen" }).click();
+      const big = page.getByRole("heading", { name: role, exact: true });
+      await expect(big).toBeVisible();
+      const size = await big.evaluate((el) =>
+        parseFloat(getComputedStyle(el).fontSize),
+      );
+      // Vorher waren es 19 Pixel.
+      expect(size, role).toBeGreaterThan(width > 600 ? 100 : 44);
+      await expect(page.getByText(`${target} ist`)).toBeVisible();
+      const fits = await page.evaluate(() => {
+        const button = document.querySelector(".private-full > button")!;
+        return {
+          wide: document.documentElement.scrollWidth <= innerWidth,
+          button: button.getBoundingClientRect().bottom <= innerHeight,
+        };
+      });
+      expect(fits, role).toEqual({ wide: true, button: true });
+    }
+  });
+test("Sofort nochmal: gleiche Namen, Rollen und Regeln, direkt die erste Karte", async ({
+  page,
+}) => {
+  const s = fixture();
+  s.config.specialRoles = ["seer", "witch", "hunter"];
+  s.config.wolfWin = "early";
+  s.config.discussionSeconds = 0;
+  s.phase = "gameOver";
+  s.round = 3;
+  s.result = { kind: "village", winners: ["2"], reason: "Test" };
+  await importFixture(page, s);
+  await page
+    .getByRole("button", { name: "Sofort nochmal, alles gleich" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Bitte an Anna weitergeben." }),
+  ).toBeVisible();
+  const next = await stored(page);
+  expect(next.config).toEqual(s.config);
+  expect(next.gameId).not.toBe(s.gameId);
+  expect(next).toMatchObject({ phase: "deal", round: 0, result: null });
+});
+test("Ein Klick pro Entscheidung: Doppelklick überspringt nichts, Rückgängig holt alles zurück", async ({
+  page,
+}) => {
+  const s = fixture(["werewolf", "seer", "witch"]);
+  s.round = 1;
+  s.phase = "night";
+  s.nightStep = "werewolf";
+  await importFixture(page, s);
+  await tap(page, "Emma");
+  await page.locator(".confirm-step").dblclick();
+  // Der zweite Klick darf die Hexe nicht überspringen.
+  await expect(
+    page.getByRole("heading", { name: "Die Hexe erwacht." }),
+  ).toBeVisible();
+  expect((await stored(page)).nightStep).toBe("witch");
+  await confirm(page);
+  await confirm(page);
+  await expect(page.getByText("Emma (Dorfbewohner)")).toBeVisible();
+  const before = await stored(page);
+  // Ohne Jäger führt die Ansage direkt in die Diskussion …
+  await page.getByRole("button", { name: "Ansage erfolgt" }).click();
+  await expect(page.getByText("Heute Nacht: Emma")).toBeVisible();
+  expect((await stored(page)).phase).toBe("dayDiscussion");
+  // … und ein einziges Rückgängig zurück vor die Ansage.
+  await page.getByRole("button", { name: "Rückgängig" }).click();
+  await page.getByRole("button", { name: "Verbindlich bestätigen" }).click();
+  await expect(
+    page.getByRole("button", { name: "Ansage erfolgt" }),
+  ).toBeVisible();
+  expect((await stored(page)).resolution).toEqual(before.resolution);
 });
