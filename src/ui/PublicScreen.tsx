@@ -28,9 +28,11 @@ export function TimerDisplay({
 }
 export function PublicScreen({
   view,
+  waiting,
   onReturn,
 }: {
   view: PublicView;
+  waiting: boolean;
   onReturn: () => void;
 }) {
   const night = ["night", "nightIntro", "nightReview"].includes(view.phase);
@@ -48,6 +50,7 @@ export function PublicScreen({
           : "Das Dorf stimmt ab.";
   const showMorning =
     !night &&
+    !view.followUp &&
     !view.result &&
     (view.morning.bearGrowl || view.morning.ravenMark);
   return (
@@ -60,142 +63,164 @@ export function PublicScreen({
         </button>
       </header>
       <main className="public-main">
-        <Eyebrow>
-          Gemeinsam im Dorf ·{" "}
-          {view.result
-            ? "Spielende"
-            : night
-              ? `Nacht ${view.phase === "nightIntro" ? view.round + 1 : view.round}`
-              : `Tag ${view.day}`}
-        </Eyebrow>
-        {view.result ? (
-          <>
-            <Crown size={48} className="gold" />
-            <h1>{view.result.title}</h1>
-            {view.result.winners.length > 0 && (
-              <p className="winner-names">{view.result.winners.join(" · ")}</p>
-            )}
-          </>
-        ) : vote ? (
-          <>
-            <Sun className="gold" size={42} />
-            <h1>{votingTitle}</h1>
-            <p className="lead">
-              {view.phase === "mayorDecision"
-                ? "Diese Personen liegen gleichauf."
-                : vote.runoff
-                  ? "Wählt nur unter den folgenden Personen oder enthaltet euch."
-                  : "Zeigt gleichzeitig auf eine Person oder enthaltet euch."}
-            </p>
-            <div className="chips public-players public-candidates">
-              {vote.candidates.map((name) => (
-                <span key={name}>{name}</span>
-              ))}
-            </div>
-          </>
-        ) : view.phase === "succession" ? (
-          <>
-            <Crown className="gold" size={42} />
-            <h1>Das Amt wird weitergegeben.</h1>
-            <p className="lead">Wer übernimmt das Bürgermeisteramt?</p>
-          </>
-        ) : night ? (
+        {waiting ? (
           <>
             <Moon className="public-moon" size={55} strokeWidth={1} />
-            <h1>Das Dorf schläft.</h1>
-            <p className="lead public-call">
-              {view.nightCall ??
-                (view.phase === "nightReview"
-                  ? "Das Dorf schläft noch. Bitte lasst die Augen geschlossen."
-                  : "Alle schließen die Augen. Die Nacht beginnt.")}
-            </p>
+            <h1>Bitte wartet auf das Zeichen der Spielleitung.</h1>
             <Landscape compact />
-          </>
-        ) : resolution ? (
-          <>
-            <Sun className="gold" size={42} />
-            <h1>
-              {view.morning.spared
-                ? "Ein Irrtum des Dorfes."
-                : view.deaths.length
-                  ? "Wir nehmen Abschied."
-                  : "Alle sind noch da."}
-            </h1>
-            <p className="lead">
-              {view.morning.spared
-                ? `${view.morning.spared} ist der Dorfdepp, bleibt am Leben und darf nicht mehr abstimmen.`
-                : view.deaths.length
-                  ? "Diese Personen sind ausgeschieden."
-                  : "Heute ist niemand ausgeschieden."}
-            </p>
-            <div className="public-deaths">
-              {view.deaths.map((p) => (
-                <div key={p.name}>
-                  <h2>{p.name}</h2>
-                  {p.revealedRole && <span>{p.revealedRole}</span>}
-                </div>
-              ))}
-            </div>
           </>
         ) : (
           <>
-            <Sun className="gold" size={42} />
-            <h1>Wem vertraut ihr?</h1>
-            {view.phase === "dayDiscussion" && view.timer.enabled && (
-              <div className="public-timer">
-                <TimerDisplay timer={view.timer} />
+            <Eyebrow>
+              Gemeinsam im Dorf ·{" "}
+              {view.result
+                ? "Spielende"
+                : night
+                  ? `Nacht ${view.phase === "nightIntro" ? view.round + 1 : view.round}`
+                  : `Tag ${view.day}`}
+            </Eyebrow>
+            {view.result ? (
+              <>
+                <Crown size={48} className="gold" />
+                <h1>{view.result.title}</h1>
+                {view.result.winners.length > 0 && (
+                  <p className="winner-names">
+                    {view.result.winners.join(" · ")}
+                  </p>
+                )}
+              </>
+            ) : vote ? (
+              <>
+                <Sun className="gold" size={42} />
+                <h1>{votingTitle}</h1>
+                <p className="lead">
+                  {view.phase === "mayorDecision"
+                    ? "Diese Personen liegen gleichauf."
+                    : vote.runoff
+                      ? "Wählt nur unter den folgenden Personen oder enthaltet euch."
+                      : "Zeigt gleichzeitig auf eine Person oder enthaltet euch."}
+                </p>
+                <div className="chips public-players public-candidates">
+                  {vote.candidates.map((name) => (
+                    <span key={name}>{name}</span>
+                  ))}
+                </div>
+              </>
+            ) : view.phase === "succession" ? (
+              <>
+                <Crown className="gold" size={42} />
+                <h1>Das Amt wird weitergegeben.</h1>
+                <p className="lead">Wer übernimmt das Bürgermeisteramt?</p>
+              </>
+            ) : night ? (
+              <>
+                <Moon className="public-moon" size={55} strokeWidth={1} />
+                <h1>
+                  {view.phase === "nightIntro"
+                    ? "Das Dorf wartet."
+                    : "Das Dorf schläft."}
+                </h1>
+                <p className="lead public-call">
+                  {view.nightCall ??
+                    (view.phase === "nightReview"
+                      ? "Das Dorf schläft noch. Bitte lasst die Augen geschlossen."
+                      : "Bitte wartet auf das Zeichen der Spielleitung.")}
+                </p>
+                <Landscape compact />
+              </>
+            ) : resolution ? (
+              <>
+                <Sun className="gold" size={42} />
+                <h1>
+                  {view.followUp
+                    ? "Die Entscheidung geht weiter."
+                    : view.morning.spared
+                      ? "Ein Irrtum des Dorfes."
+                      : view.deaths.length
+                        ? "Wir nehmen Abschied."
+                        : "Alle sind noch da."}
+                </h1>
+                <p className="lead">
+                  {view.followUp
+                    ? view.deaths.length
+                      ? "Neu ausgeschieden"
+                      : "Bisher ist niemand zusätzlich ausgeschieden."
+                    : view.morning.spared
+                      ? `${view.morning.spared} ist der Dorfdepp, bleibt am Leben und darf nicht mehr abstimmen.`
+                      : view.deaths.length
+                        ? "Diese Personen sind ausgeschieden."
+                        : "Heute ist niemand ausgeschieden."}
+                </p>
+                <div className="public-deaths">
+                  {view.deaths.map((p) => (
+                    <div key={p.name}>
+                      <h2>{p.name}</h2>
+                      {p.revealedRole && <span>{p.revealedRole}</span>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <Sun className="gold" size={42} />
+                <h1>Wem vertraut ihr?</h1>
+                {view.phase === "dayDiscussion" && view.timer.enabled && (
+                  <div className="public-timer">
+                    <TimerDisplay timer={view.timer} />
+                  </div>
+                )}
+                <p className="lead">
+                  Hört zu. Stellt Fragen. Nicht jede Geschichte ist wahr.
+                </p>
+              </>
+            )}
+            {showMorning && (
+              <div className="morning-news">
+                {view.morning.bearGrowl && (
+                  <p>
+                    <PawPrint size={18} /> Beim Erwachen hat der Bär gebrummt.
+                  </p>
+                )}
+                {view.morning.ravenMark && (
+                  <p>
+                    <Bird size={18} /> Der Rabe hat {view.morning.ravenMark}{" "}
+                    markiert. Das zählt als zwei Stimmen im ersten Wahlgang der
+                    Tagesabstimmung.
+                  </p>
+                )}
               </div>
             )}
-            <p className="lead">
-              Hört zu. Stellt Fragen. Nicht jede Geschichte ist wahr.
-            </p>
-          </>
-        )}
-        {showMorning && (
-          <div className="morning-news">
-            {view.morning.bearGrowl && (
-              <p>
-                <PawPrint size={18} /> Der Bär brummt!
-              </p>
+            {!night && !view.result && (
+              <>
+                {!vote && (
+                  <div className="chips public-players">
+                    {view.players
+                      .filter((p) => p.alive)
+                      .map((p) => (
+                        <span key={p.id}>
+                          {p.mayor && <Crown size={16} />} {p.name}
+                          {p.silenced && " · ohne Stimme"}
+                        </span>
+                      ))}
+                  </div>
+                )}
+                {view.lastVote.length > 0 &&
+                  (!vote || vote.runoff || view.phase === "mayorDecision") && (
+                    <section className="public-tally">
+                      <h2>
+                        {vote?.runoff
+                          ? "Stimmen aus dem ersten Wahlgang"
+                          : "Bestätigte Stimmen"}
+                      </h2>
+                      {view.lastVote.map((v) => (
+                        <span key={v.name}>
+                          {v.name} <b>{v.count}</b>
+                        </span>
+                      ))}
+                    </section>
+                  )}
+              </>
             )}
-            {view.morning.ravenMark && (
-              <p>
-                <Bird size={18} /> Der Rabe hat {view.morning.ravenMark}{" "}
-                markiert. Das zählt als zwei Stimmen im ersten Wahlgang der
-                Tagesabstimmung.
-              </p>
-            )}
-          </div>
-        )}
-        {!night && !view.result && (
-          <>
-            {!vote && (
-              <div className="chips public-players">
-                {view.players
-                  .filter((p) => p.alive)
-                  .map((p) => (
-                    <span key={p.id}>
-                      {p.mayor && <Crown size={16} />} {p.name}
-                      {p.silenced && " · ohne Stimme"}
-                    </span>
-                  ))}
-              </div>
-            )}
-            {view.lastVote.length > 0 &&
-              (!vote || vote.runoff || view.phase === "mayorDecision") && (
-                <section className="public-tally">
-                  <h2>
-                    {vote?.runoff
-                      ? "Stimmen aus dem ersten Wahlgang"
-                      : "Bestätigte Stimmen"}
-                  </h2>
-                  {view.lastVote.map((v) => (
-                    <span key={v.name}>
-                      {v.name} <b>{v.count}</b>
-                    </span>
-                  ))}
-                </section>
-              )}
           </>
         )}
       </main>

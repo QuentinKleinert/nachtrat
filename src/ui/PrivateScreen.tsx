@@ -6,6 +6,8 @@ import { roleInfo } from "../content/roles";
 import { RoleIcon } from "./common";
 
 export type PrivateMessage = {
+  /** Nur bewusstes Schließen bestätigt das Zeigen, kein Fensterwechsel. */
+  onDismiss?: () => void;
   /** Für wen: „Für die Seherin“. */
   title: string;
   /** Kleine Zeile über der Hauptaussage: „Anna ist“. */

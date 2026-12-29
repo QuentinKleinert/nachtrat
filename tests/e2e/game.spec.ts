@@ -287,6 +287,10 @@ test("Gemischtes Paar: Information geheim, Jägerfolge, Paarsieg", async ({
   await tap(page, "Anna", "Zwei Verliebte antippen");
   await tap(page, "Emma", "Zwei Verliebte antippen");
   await confirm(page);
+  await expect(page.locator(".signal-panel")).toContainText("Anna (Platz 1)");
+  await expect(page.locator(".signal-panel")).toContainText("Emma (Platz 5)");
+  await page.getByRole("button", { name: "Zeichen gegeben" }).click();
+  await expect(page.locator(".confirm-step")).toBeDisabled();
   await page.getByRole("button", { name: "Paar privat informieren" }).click();
   const text = await page.locator("body").innerText();
   expect(text).toContain("Anna & Emma");
@@ -703,7 +707,10 @@ test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat ge
   await page.keyboard.press("Escape");
   await expect(page.locator(".roster")).toBeVisible();
   // Rudel
-  await expect(page.getByText("Private Aktion · Anna und Ben")).toBeVisible();
+  await expect(page.locator(".actor-chips span")).toHaveText([
+    "Anna (Platz 1)",
+    "Ben (Platz 2)",
+  ]);
   await tap(page, names[5]);
   await confirm(page);
   // Urwolf
@@ -713,13 +720,21 @@ test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat ge
   await page.getByLabel(/Infizieren statt töten/).check();
   await confirm(page);
   await confirm(page);
-  await expect(page.getByText("Niemand ist ausgeschieden.")).toBeVisible();
+  await expect(page.locator(".resolution-panel .read-aloud")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Ansage erfolgt" }),
+  ).toHaveCount(0);
   await expect(
     page.getByText("gehört ab jetzt heimlich zum Rudel", { exact: false }),
   ).toBeVisible();
   const st = await stored(page);
   expect(st.converted).toEqual(["5"]);
   expect(st.foxPower).toBe(false);
+  await page
+    .getByRole("button", { name: "Privat zeigen · " + names[5] })
+    .click();
+  await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
+  await expect(page.getByText("Niemand ist ausgeschieden.")).toBeVisible();
   await page.getByRole("button", { name: "Öffentlich zeigen" }).click();
   expect(await page.locator("body").innerText()).not.toMatch(
     /Rudel|infiz|Urwolf/i,

@@ -6,6 +6,7 @@ import type {
   Result,
 } from "../game/types";
 import { reduceCommand as reduceShared } from "../game/reducer";
+import { deathGroups, wakeCalls } from "./moderation";
 import {
   alive,
   evaluateVictory,
@@ -141,7 +142,7 @@ export const victoryTitles: Record<Result["kind"], string> = {
 };
 
 // Nur öffentliche Namen und Ergebnisse, keine Stimmzettel oder Freitexte.
-export function toPublicView(s: GameCore) {
+export function toPublicView(s: GameState) {
   const view = sharedView(s);
   const names = (ids: string[]) =>
     s.players.filter((p) => ids.includes(p.id)).map((p) => p.name);
@@ -149,8 +150,16 @@ export function toPublicView(s: GameCore) {
     s.phase === "dayVote" ||
     s.phase === "mayorElection" ||
     s.phase === "mayorDecision";
+  const followUp = !!s.resolution?.announced;
+  const fresh = followUp ? deathGroups(s).fresh : [];
   return {
     ...view,
+    followUp,
+    deaths: followUp
+      ? view.deaths.filter((_, i) => fresh.includes(s.resolution!.deaths[i]))
+      : view.deaths,
+    nightCall:
+      s.phase === "night" && s.nightStep ? wakeCalls[s.nightStep] : null,
     vote:
       voting && s.vote
         ? {

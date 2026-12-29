@@ -1392,7 +1392,7 @@ input[type="checkbox"] {
   padding: 28px clamp(24px, 4vw, 65px) 45px;
   max-width: 1050px;
   width: 100%;
-  margin: auto;
+  margin: 0 auto;
   align-self: start;
 }
 .game-main h1 {
@@ -1423,20 +1423,6 @@ input[type="checkbox"] {
 .phase-heading .phase-icon {
   margin: 0;
 }
-blockquote {
-  border-left: 2px solid #9f8a63;
-  margin: 14px 0 0;
-  padding: 3px 0 3px 20px;
-  color: #d0c8b8;
-  font-size: 18px;
-  line-height: 1.7;
-  font-family: Georgia, serif;
-}
-.game-main > .text-button.small {
-  font-size: 11px;
-  padding-left: 0;
-  margin: 2px 0 0;
-}
 .action-panel {
   margin-top: 14px;
   padding: 22px 26px;
@@ -1445,16 +1431,294 @@ blockquote {
   font-size: 23px;
 }
 .private-label {
-  font-size: 9px;
-  letter-spacing: 0.5px;
-  color: #b5a78e;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold-light);
   white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
 }
-/* Bleibt am unteren Rand stehen: Bestätigen geht immer ohne Scrollen. */
+.game-main > .private-label,
+.action-panel > .private-label {
+  margin: 0 0 12px;
+}
+.read-aloud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-left: 3px solid #86bcdf;
+  border-radius: 0 10px 10px 0;
+  padding: 12px 16px;
+  background: #192f44;
+  margin-bottom: 16px;
+  color: #e2f1ff;
+}
+.read-aloud > div {
+  min-width: 0;
+}
+.read-aloud .icon-button {
+  flex-shrink: 0;
+  color: #cfe7ff;
+  border-color: #abe0ff3b;
+}
+.cue-label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #a4d5fa;
+  margin-bottom: 4px;
+}
+.cue-text {
+  font:
+    20px/1.35 Georgia,
+    serif;
+}
+.read-aloud p {
+  margin: 0;
+  line-height: 1.45;
+  color: inherit;
+}
+.read-aloud .morning-news {
+  margin: 6px 0 0;
+}
+.read-aloud .morning-news p {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-weight: normal;
+}
+.read-aloud .morning-news svg {
+  flex-shrink: 0;
+}
+.seat-marker {
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.pick-option .seat-marker {
+  margin-right: 7px;
+  vertical-align: 1px;
+}
+.pick-option[aria-pressed="true"] .seat-marker {
+  color: inherit;
+}
+.roster-person .seat-marker {
+  min-width: 14px;
+  text-align: right;
+}
+.roster-person.acting {
+  background: #d2b27b18;
+  box-shadow: 0 0 0 1px #d2b27b66;
+  border-radius: 8px;
+  opacity: 1;
+}
+.roster-person.acting strong,
+.roster-person.acting .seat-marker {
+  color: var(--gold-light);
+}
+.actor-line,
+.actor-chips,
+.next-call,
+.informed {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.actor-line {
+  margin-bottom: 14px;
+  gap: 14px;
+}
+.actor-chips {
+  flex: 1 1 230px;
+}
+.actor-chips > span {
+  color: var(--gold-light);
+  background: #d2b27b0f;
+  border: 1px solid #d2b27b42;
+  border-radius: 7px;
+  font-size: 15px;
+  font-weight: 550;
+  padding: 6px 10px;
+}
+.signal-panel .actor-chips {
+  margin: 16px 0;
+}
+.actor-line h2 {
+  margin: 0;
+}
+.night-summary {
+  min-width: 0;
+}
+.night-summary .read-aloud {
+  margin: 8px 0 0;
+  padding: 5px 10px;
+  gap: 15px;
+}
+.night-summary .cue-text {
+  font-size: 17px;
+}
+.night-summary .cue-label {
+  font-size: 9px;
+}
+.night-summary .icon-button {
+  width: 36px;
+  height: 36px;
+}
+.next-call {
+  margin-top: 15px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.informed,
+.notice-check {
+  font-size: 13px;
+  color: #acd3b4;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex-direction: row;
+  margin: 0;
+}
+.notice-check {
+  color: var(--text);
+  min-height: 42px;
+  cursor: pointer;
+}
+.notice-check input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--gold);
+}
+.resolution-panel .conversion-notices:only-child {
+  margin-bottom: 0;
+}
+.resolution-panel .conversion-notices [role="status"] {
+  color: var(--gold-light);
+}
+.night-task > .secondary {
+  margin: 0 8px 8px 0;
+}
+.night-task .pick-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(126px, 100%), 1fr));
+  gap: 8px;
+}
+.night-task .pick-option {
+  font-size: 16px;
+  padding: 7px 8px;
+  min-height: 48px;
+}
+.night-task .pick-option.quiet {
+  font-size: 13px;
+}
+.night-main .action-footer {
+  margin-top: 12px;
+  padding: 12px 0;
+}
+.night-main .eyebrow {
+  margin-bottom: 10px;
+}
+.night-main .phase-heading .phase-icon {
+  width: 48px;
+  height: 48px;
+}
+.night-task .pick {
+  margin: 6px 0 12px;
+}
+.night-task .notice {
+  margin: 12px 0;
+  padding: 10px 12px;
+}
+.night-task .toggle-row {
+  margin-bottom: 10px;
+}
+.night-task .confirm-step {
+  flex-shrink: 0;
+}
+@media (min-width: 761px) {
+  .roster {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    overflow-y: auto;
+    max-height: calc(100dvh - 78px);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+    padding: 20px 14px;
+  }
+  .roster-person {
+    gap: 7px;
+    padding: 4px;
+  }
+  .roster-list {
+    gap: 5px;
+  }
+  .night-main.game-main {
+    padding: 20px clamp(20px, 2.7vw, 46px);
+  }
+  .night-task {
+    padding: 16px 20px;
+  }
+  .night-main .phase-heading h1 {
+    font-size: clamp(29px, 2.5vw, 38px);
+  }
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  .game-shell .topbar {
+    height: 60px;
+  }
+  .game-layout {
+    min-height: calc(100dvh - 121px);
+  }
+  .roster {
+    max-height: calc(100dvh - 60px);
+  }
+  .night-main.game-main {
+    padding-block: 14px;
+  }
+  .night-main .phase-heading {
+    margin-bottom: 10px;
+  }
+  .night-main .phase-heading .phase-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .night-main > .read-aloud {
+    padding-block: 8px;
+    margin-bottom: 10px;
+  }
+  .night-main .night-task {
+    margin-top: 10px;
+    padding: 12px 16px;
+  }
+  .night-task .actor-line {
+    margin-bottom: 8px;
+  }
+  .night-task .pick-option {
+    min-height: 44px;
+  }
+  .night-task .confirm-step {
+    min-height: 46px;
+  }
+  .night-task .pick-label {
+    margin-bottom: 6px;
+  }
+  .night-task .action-footer {
+    padding-block: 8px;
+    margin-bottom: -6px;
+  }
+  .night-main .next-call {
+    margin-top: 10px;
+  }
+}
+/* Nach den Eingaben im Dokumentfluss, damit auch die letzte Zeile sichtbar bleibt. */
 .action-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
   background: #16222f;
   border-top: 1px solid var(--line);
   padding: 16px 0;
@@ -1824,12 +2088,48 @@ blockquote {
   background: #101b29;
   border: 1px solid #6c5940;
 }
-.conversion-notices > strong {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--gold-light);
+.intro-guide,
+.intro-task > p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+.intro-task .action-footer {
+  margin-top: 12px;
+  padding-block: 12px;
+}
+.intro-task summary,
+.conversion-notices summary {
+  font-size: 14px;
+}
+.game-main > .secondary + .read-aloud {
+  margin-top: 12px;
+}
+.conversion-notices:not([open]) {
+  padding-block: 4px;
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  .game-main {
+    padding-top: 16px;
+  }
+  .game-main > .eyebrow {
+    margin-bottom: 12px;
+  }
+  .game-main .phase-heading .phase-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .intro-task {
+    padding: 14px 18px;
+  }
+  .judge-offer {
+    margin-block: 12px;
+    padding-block: 10px;
+  }
+  .judge-offer p {
+    margin-bottom: 8px;
+  }
 }
 .conversion-notices p {
   margin: 12px 0;
@@ -2324,18 +2624,44 @@ details li {
   .phase-heading .phase-icon svg {
     width: 27px;
   }
-  blockquote {
-    font-size: 17px;
-    padding-left: 15px;
-  }
   .action-panel {
     padding: 22px 18px;
   }
   .action-panel h2 {
     font-size: 23px;
   }
-  .private-label {
-    font-size: 8px;
+  .night-main.game-main {
+    padding: 20px 14px;
+  }
+  .night-main .night-task {
+    padding: 16px 12px;
+  }
+  .night-main .actor-line {
+    gap: 8px;
+  }
+  .night-task .pick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .night-task .pick-option {
+    padding: 7px 4px;
+  }
+  .cue-text {
+    font-size: 18px;
+  }
+  .read-aloud {
+    padding: 10px 12px;
+  }
+  .roster-person {
+    gap: 6px;
+  }
+  .roster-person .avatar {
+    display: none;
+  }
+  .roster-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .roster-person > div {
+    overflow-wrap: anywhere;
   }
   .action-footer {
     flex-direction: column;

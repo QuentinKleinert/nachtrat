@@ -1,5 +1,4 @@
-// Sprachausgabe für Erzähler und Vorlesen. Gleiche Datei in Laptop- und
-// Online-Version (online/src/ui/voice.tsx ist eine Kopie).
+// Sprachausgabe auf dem Moderatorgerät.
 import { useEffect, useState } from "react";
 import { Volume2 } from "lucide-react";
 
@@ -29,7 +28,7 @@ export function voiceSettings() {
     rate: rate >= 0.7 && rate <= 1.3 ? rate : 0.95,
   };
 }
-export function speak(text: string) {
+export function speak(text: string, onEnd?: () => void) {
   if (!supported()) return;
   const { voice, rate } = voiceSettings();
   const voices = germanVoices();
@@ -38,6 +37,7 @@ export function speak(text: string) {
   if (chosen) u.voice = chosen;
   u.lang = chosen?.lang ?? "de-DE";
   u.rate = rate;
+  if (onEnd) u.onend = onEnd;
   speechSynthesis.speak(u);
 }
 export function stopSpeaking() {

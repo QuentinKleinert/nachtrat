@@ -19,9 +19,10 @@ import {
 import type { Action, Config, GameState } from "./game/types";
 import { createGame } from "./game/reducer";
 import { applyAction, toPublicView } from "./laptop/game";
-import { DraftProvider } from "./ui/Drafts";
+import { DraftProvider, useDraft } from "./ui/Drafts";
 import { autoRead } from "./ui/NightStep";
-import { calls } from "./content/roles";
+import { needsSignal, privateNotices } from "./laptop/moderation";
+import { ClosingCue } from "./ui/Cues";
 import { useClickGuard } from "./ui/Pick";
 import {
   readGame,
@@ -37,9 +38,30 @@ import { ModeratorScreen, ResultScreen } from "./ui/ModeratorScreen";
 import type { ShowPrivate } from "./ui/ModeratorScreen";
 import { PublicScreen } from "./ui/PublicScreen";
 import { PrivateScreen } from "./ui/PrivateScreen";
-import { keepScreenOn, speak, stopSpeaking } from "./ui/voice";
+import { keepScreenOn, stopSpeaking } from "./ui/voice";
 import { roleCard } from "./laptop/cards";
 
+function TableView({
+  game,
+  onReturn,
+}: {
+  game: GameState;
+  onReturn: () => void;
+}) {
+  const [informed] = useDraft("informed", []);
+  const [signalled] = useDraft("signalled", false);
+  const waiting =
+    (game.phase === "night" && needsSignal(game.nightStep!) && !signalled) ||
+    (game.phase === "resolution" &&
+      privateNotices(game).some(({ person }) => !informed.includes(person.id)));
+  return (
+    <PublicScreen
+      view={toPublicView(game)}
+      waiting={waiting}
+      onReturn={onReturn}
+    />
+  );
+}
 function UnlockButton({ onClick }: { onClick: () => void }) {
   const guard = useClickGuard();
   return (
@@ -59,6 +81,8 @@ export default function App() {
   const [rawError, setRawError] = useState(loaded.error ? loaded.raw : null);
   const [unlocked, setUnlocked] = useState(false);
   const [publicMode, setPublicMode] = useState(false);
+  const [closing, setClosing] = useState<GameState | null>(null);
+  const finishClosing = useCallback(() => setClosing(null), []);
   const [pin, setPin] = useState("");
   const [privateCard, setPrivateCard] = useState<
     Parameters<ShowPrivate>[0] | null
@@ -168,11 +192,12 @@ export default function App() {
   // gesetzt hat, will das Gerät auch nach jeder Einzelkarte sperren.
   const locksAfterCard = !!game?.config.moderatorPin;
   const hidePrivate = useCallback(() => {
+    privateCard?.onDismiss?.();
     setPrivateCard(null);
     if (!locksAfterCard) return;
     setPin("");
     setUnlocked(false);
-  }, [locksAfterCard]);
+  }, [locksAfterCard, privateCard]);
   useEffect(() => {
     if (!privateCard) return;
     const escape = (e: KeyboardEvent) => {
@@ -181,33 +206,22 @@ export default function App() {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [privateCard, hidePrivate]);
-  const lastCall = useRef("");
   useEffect(() => {
     if (
       !ownsLock ||
       !unlocked ||
       publicMode ||
       privateCard ||
-      screen !== "game" ||
-      game?.phase !== "night" ||
-      !game.nightStep
+      screen !== "game"
     )
-      return;
-    const key = [game.gameId, game.round, game.nightStep, game.revision].join(
-      "/",
-    );
-    if (lastCall.current === key) return;
-    lastCall.current = key;
-    if (autoRead()) {
       stopSpeaking();
-      speak(calls[game.nightStep]);
-    }
-  }, [game, ownsLock, unlocked, publicMode, privateCard, screen]);
+  }, [ownsLock, unlocked, publicMode, privateCard, screen]);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [
     screen,
+    closing,
     privateCard,
     publicMode,
     unlocked,
@@ -232,6 +246,10 @@ export default function App() {
         if (game?.revision !== old.revision) return false;
         const next = applyAction(old, a);
         saveGame(next, old);
+        if (a.type === "NIGHT_ACTION") {
+          stopSpeaking();
+          if (autoRead() && "speechSynthesis" in window) setClosing(next);
+        } else setClosing(null);
         current.current = next;
         setGame(next);
         setError(null);
@@ -339,8 +357,8 @@ export default function App() {
       );
     else if (publicMode || !ownsLock)
       content = (
-        <PublicScreen
-          view={toPublicView(game)}
+        <TableView
+          game={game}
           onReturn={() => {
             setPublicMode(false);
             setUnlocked(false);
@@ -386,6 +404,7 @@ export default function App() {
           </main>
         </div>
       );
+    else if (closing === game) content = <ClosingCue onDone={finishClosing} />;
     else if (game.phase === "gameOver")
       content = (
         <ResultScreen

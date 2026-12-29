@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Moon,
   Sun,
@@ -33,11 +33,17 @@ import {
   getNightSchedule,
   isWolf,
   pairTeam,
-  partner,
   teamOf,
   voters,
 } from "../game/rules";
 import { getLegalTargets, victoryTitles } from "../laptop/game";
+import {
+  atSeat,
+  deathGroups,
+  nightGuide,
+  privateNotices,
+} from "../laptop/moderation";
+import { ReadAloud, PrivateLabel } from "./Cues";
 import { useDraft } from "./Drafts";
 import { canJudge } from "../game/reducer";
 import { roleInfo, nightNames, seerModes } from "../content/roles";
@@ -81,6 +87,27 @@ export function ModeratorScreen({
     setConfirm({ title, text, action });
   const inNight = (step: NightStep) =>
     getNightSchedule(s).some((x) => x.step === step);
+  const active =
+    s.phase === "night"
+      ? nightGuide(s).actors.map((p) => p.id)
+      : s.phase === "resolution" && s.resolution?.announced
+        ? s.resolution.hunters.slice(0, 1)
+        : s.phase === "succession"
+          ? [s.deadMayorId]
+          : s.phase === "mayorDecision"
+            ? [s.mayorId]
+            : [];
+  const roster = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = roster.current;
+    const person = list?.querySelector<HTMLElement>(".acting");
+    if (list && person && list.scrollHeight > list.clientHeight) {
+      const row = person.getBoundingClientRect();
+      const bounds = list.getBoundingClientRect();
+      if (row.top < bounds.top || row.bottom > bounds.bottom)
+        list.scrollTop += row.top - bounds.top - list.clientHeight / 2;
+    }
+  }, [s]);
   const phaseLabel =
     s.phase === "night"
       ? nightNames[s.nightStep!]
@@ -118,7 +145,7 @@ export function ModeratorScreen({
         </div>
       </header>
       <div className="game-layout">
-        <aside className="roster">
+        <aside className="roster" ref={roster} aria-label="Private Sitzordnung">
           <div className="roster-heading">
             <Eyebrow>Dein Dorf</Eyebrow>
             <span>
@@ -132,9 +159,10 @@ export function ModeratorScreen({
           <div className="roster-list">
             {s.players.map((p) => (
               <div
-                className={`roster-person ${p.alive ? "" : "dead"}`}
+                className={`roster-person ${p.alive ? "" : "dead"} ${active.includes(p.id) ? "acting" : ""}`}
                 key={p.id}
               >
+                <small className="seat-marker">{p.seat + 1}</small>
                 <span className={`avatar ${isWolf(s, p) ? "wolf" : ""}`}>
                   <RoleIcon role={p.role} size={19} />
                 </span>
@@ -191,7 +219,7 @@ export function ModeratorScreen({
           </div>
         </aside>
         <main
-          className="game-main"
+          className={`game-main ${s.phase === "night" ? "night-main" : ""}`}
           key={`${s.phase}-${s.nightStep}-${s.vote?.runoff}-${s.resolution?.hunters[0] ?? ""}`}
         >
           {s.phase === "night" && (
@@ -200,23 +228,42 @@ export function ModeratorScreen({
           {s.phase === "nightIntro" && (
             <>
               <Eyebrow>Bereit für Nacht {s.round + 1}</Eyebrow>
-              <span className="phase-icon">
-                <Moon size={36} />
-              </span>
-              <h1>Alle schließen die Augen.</h1>
-              <p className="lead">
-                Das Dorf wird still. Du führst die Runde Schritt für Schritt
-                durch die Nacht.
-              </p>
+              <div className="phase-heading">
+                <span className="phase-icon">
+                  <Moon size={29} />
+                </span>
+                <h1>
+                  {canJudge(s)
+                    ? "Vor der nächsten Nacht."
+                    : "Die Nacht beginnt."}
+                </h1>
+              </div>
+              {s.round === 0 && (
+                <p className="intro-guide">
+                  <PrivateLabel /> Vereinbart vorab ein stilles Zeichen, etwa
+                  ein Antippen an der Schulter. Lies nur die blau markierten
+                  Sätze vor. Drehe das Gerät vor dem Schließen jeder Einzelkarte
+                  wieder zu dir.
+                </p>
+              )}
               {canJudge(s) && (
                 <div className="notice judge-offer">
                   <Gavel size={20} />
                   <div>
+                    <PrivateLabel />
                     <strong>
-                      Hat {s.players.find((p) => p.role === "judge")!.name} das
-                      Richter-Zeichen gegeben?
+                      {" "}
+                      Hat{" "}
+                      {atSeat(
+                        s.players.find((p) => p.alive && p.role === "judge")!,
+                      )}{" "}
+                      das Richterzeichen gegeben?
                     </strong>
-                    <p>Dann stimmt das Dorf sofort noch einmal ab.</p>
+                    <p>
+                      Prüfe das Zeichen, solange alle wach sind. Bei einem
+                      Zeichen sofort noch einmal abstimmen. Sonst die Nacht
+                      einleiten.
+                    </p>
                     <button
                       className="secondary"
                       onClick={() => send({ type: "SECOND_VOTE" })}
@@ -226,54 +273,63 @@ export function ModeratorScreen({
                   </div>
                 </div>
               )}
-              <section className="action-panel">
-                <h2>Bevor die Nacht beginnt</h2>
+              {s.config.mayorEnabled && !s.mayorId && (
+                <button
+                  className="secondary"
+                  onClick={() => send({ type: "ELECT_MAYOR" })}
+                >
+                  <Crown size={17} />
+                  Bürgermeister erneut wählen
+                </button>
+              )}
+              <ReadAloud
+                label={canJudge(s) ? "Nur ohne Zeichen vorlesen" : "Vorlesen"}
+              >
+                {s.round === 0 &&
+                  "Zeigt nachts lautlos auf euer Ziel. Wer ausgeschieden ist, bleibt still und gibt keine Zeichen. "}
+                Das Dorf schläft ein. Alle schließen die Augen.
+              </ReadAloud>
+              <section className="action-panel intro-task">
+                <PrivateLabel />
                 <p>
-                  Alle kennen ihre Rolle. Die öffentlichen Hausregeln stehen
-                  fest. Lege das Gerät so hin, dass nur du die privaten
-                  Entscheidungen siehst.
+                  Rufe auch ausgeschiedene Rollen auf. Warte bei Scheinaufrufen
+                  genauso lange wie sonst.
                 </p>
-                <div className="chips">
-                  {s.config.specialRoles.includes("seer") && (
-                    <span>Seherin: {seerModes[s.config.seerMode]}</span>
-                  )}
-                  <span>
-                    {s.config.revealRoleOnDeath
-                      ? "Rollen beim Tod offen"
-                      : "Rollen beim Tod verdeckt"}
-                  </span>
-                  {s.config.specialRoles.includes("cupid") && (
+                <details>
+                  <summary>Hausregeln nachsehen</summary>
+                  <div className="chips">
+                    {s.config.specialRoles.includes("seer") && (
+                      <span>Seherin: {seerModes[s.config.seerMode]}</span>
+                    )}
                     <span>
-                      {s.config.cupidMode === "mixed"
-                        ? "Gemischtes Paar-Team"
-                        : "Paar nur verbunden"}
+                      {s.config.revealRoleOnDeath
+                        ? "Rollen beim Tod offen"
+                        : "Rollen beim Tod verdeckt"}
                     </span>
-                  )}
-                  <span>
-                    {s.config.wolfWin === "early"
-                      ? "Wölfe gewinnen vorzeitig"
-                      : "Wölfe gewinnen als Letzte"}
-                  </span>
-                  {s.config.mayorEnabled && (
+                    {s.config.specialRoles.includes("cupid") && (
+                      <span>
+                        {s.config.cupidMode === "mixed"
+                          ? "Gemischtes Paar-Team"
+                          : "Paar nur verbunden"}
+                      </span>
+                    )}
                     <span>
-                      {s.config.mayorVote === "double"
-                        ? "Bürgermeister: doppelte Stimme"
-                        : "Bürgermeister: Stichentscheid"}
+                      {s.config.wolfWin === "early"
+                        ? "Wölfe gewinnen vorzeitig"
+                        : "Wölfe gewinnen als Letzte"}
                     </span>
-                  )}
-                </div>
-                {s.config.mayorEnabled && !s.mayorId && (
-                  <button
-                    className="secondary"
-                    onClick={() => send({ type: "ELECT_MAYOR" })}
-                  >
-                    <Crown size={17} />
-                    Bürgermeister erneut wählen
-                  </button>
-                )}
+                    {s.config.mayorEnabled && (
+                      <span>
+                        {s.config.mayorVote === "double"
+                          ? "Bürgermeister: doppelte Stimme"
+                          : "Bürgermeister: Stichentscheid"}
+                      </span>
+                    )}
+                  </div>
+                </details>
                 <div className="action-footer">
                   <p className="small muted">
-                    Aufrufe enthalten keine geheimen Namen.
+                    Erst weiter, wenn alle Augen geschlossen sind.
                   </p>
                   <button
                     className="primary"
@@ -311,14 +367,20 @@ export function ModeratorScreen({
                       <div>
                         <span>Heiltrank</span>
                         <strong>
-                          {s.nightDraft.heal
-                            ? "Eingesetzt"
-                            : "Nicht eingesetzt"}
+                          {!s.potions.heal
+                            ? "Verbraucht"
+                            : s.nightDraft.heal
+                              ? "Eingesetzt"
+                              : "Nicht eingesetzt"}
                         </strong>
                       </div>
                       <div>
                         <span>Gifttrank</span>
-                        <strong>{name(s.nightDraft.poisonTarget)}</strong>
+                        <strong>
+                          {s.potions.poison
+                            ? name(s.nightDraft.poisonTarget)
+                            : "Verbraucht"}
+                        </strong>
                       </div>
                     </>
                   )}
@@ -395,76 +457,27 @@ export function ModeratorScreen({
             </>
           )}
           {s.phase === "resolution" && (
-            <>
-              <Eyebrow>
-                {s.resolution!.source === "night"
-                  ? "Das Dorf erwacht"
-                  : "Die Entscheidung steht"}
-              </Eyebrow>
-              <h1>
-                {!s.resolution!.announced
-                  ? s.resolution!.source === "night"
-                    ? "Ein neuer Morgen."
-                    : s.resolution!.source === "day"
-                      ? "Das Dorf hat entschieden."
-                      : "Der Spielstand wurde korrigiert."
-                  : s.resolution!.hunters.length
-                    ? "Ein letzter Schuss."
-                    : "Alle Folgen sind geklärt."}
-              </h1>
-              <section className="action-panel">
-                <ConversionNotices s={s} showPrivate={showPrivate} />
-                {!s.resolution!.announced ? (
-                  <>
-                    <h2>Öffentliche Ansage</h2>
-                    <p className="lead">
-                      {s.resolution!.spared
-                        ? `${name(s.resolution!.spared)} ist der Dorfdepp! ${name(s.resolution!.spared)} bleibt am Leben, darf aber nicht mehr abstimmen.`
-                        : deathList(s)}
-                    </p>
-                    {s.resolution!.source === "night" && <MorningNews s={s} />}
-                    <p className="small muted">
-                      Keine Todesursachen, verbrauchten Tränke oder Beziehungen
-                      ansagen.
-                    </p>
-                    <div className="button-row">
-                      <button className="secondary" onClick={onPublic}>
-                        <Eye size={16} />
-                        Öffentlich zeigen
-                      </button>
-                      <ConfirmButton onClick={() => send({ type: "ANNOUNCE" })}>
-                        Ansage erfolgt
-                      </ConfirmButton>
-                    </div>
-                  </>
-                ) : s.resolution!.hunters.length ? (
-                  <HunterChoice s={s} send={send} />
-                ) : (
-                  <>
-                    <h2>Insgesamt ausgeschieden</h2>
-                    <p className="lead">{deathList(s)}</p>
-                    <ConfirmButton
-                      onClick={() => send({ type: "FINISH_RESOLUTION" })}
-                    >
-                      Weiter
-                    </ConfirmButton>
-                  </>
-                )}
-              </section>
-            </>
+            <ResolutionPanel
+              s={s}
+              send={send}
+              showPrivate={showPrivate}
+              onPublic={onPublic}
+            />
           )}
           {s.phase === "dayDiscussion" && (
             <>
               <Eyebrow>Tag {dayNumber(s)} · Der Dorfrat</Eyebrow>
-              <span className="phase-icon">
-                <Sun size={35} />
-              </span>
-              <h1>Die Wahrheit sitzt mit am Tisch.</h1>
-              <p className="lead">
+              <div className="phase-heading">
+                <span className="phase-icon">
+                  <Sun size={30} />
+                </span>
+                <h1>Die Wahrheit sitzt mit am Tisch.</h1>
+              </div>
+              <ReadAloud>
                 {s.mayorId
                   ? `${name(s.mayorId)} führt als Bürgermeister durch das Gespräch.`
-                  : "Lasst alle zu Wort kommen. Eine gute Frage verändert alles."}
-              </p>
+                  : "Das Dorf berät sich. Lasst alle zu Wort kommen."}
+              </ReadAloud>
               {s.round === 0 && (
                 <p className="notice">
                   <Info size={18} />
@@ -541,7 +554,7 @@ export function ModeratorScreen({
                   </>
                 )}
                 <div className="action-footer">
-                  <span>{voters(s).length} Stimmen im Dorf</span>
+                  <span>{voters(s).length} Stimmberechtigte</span>
                   <button
                     className="primary"
                     onClick={() => send({ type: "START_VOTE" })}
@@ -559,6 +572,7 @@ export function ModeratorScreen({
           {s.phase === "mayorDecision" && (
             <ChoicePanel
               title="Eine Stimme entscheidet."
+              call={`${name(s.mayorId)}, triff den Stichentscheid oder verzichte.`}
               eyebrow="Gleichstand · Bürgermeister"
               description={`${name(s.mayorId)} darf einen zulässigen führenden Kandidaten bestimmen oder verzichten. Bei Verzicht folgt ${s.vote!.runoff ? "kein Tagesopfer" : "eine Stichwahl"}.`}
               players={getLegalTargets(
@@ -575,7 +589,8 @@ export function ModeratorScreen({
             <ChoicePanel
               title="Das Amt wird weitergegeben."
               eyebrow="Bürgermeister-Nachfolge"
-              description={`${name(s.deadMayorId)} bestimmt einen lebenden Nachfolger. Bei Verzicht bleibt das Amt vakant.`}
+              description={`${atSeat(s.players.find((p) => p.id === s.deadMayorId)!)} gibt das Amt ab. Auch nach dem Ausscheiden ist diese letzte Entscheidung erlaubt.`}
+              call={`${name(s.deadMayorId)}, wer übernimmt dein Amt? Du darfst auch verzichten.`}
               players={getLegalTargets(s, "successor")}
               noneLabel="Amt vakant lassen"
               onSubmit={(target) => send({ type: "SUCCESSOR", target })}
@@ -605,11 +620,10 @@ export function ModeratorScreen({
             ),
           )}
           <div className="rail-note">
-            <Moon size={24} />
+            <LockKeyhole size={18} />
             <p>
-              Vertraue deinem Gefühl.
-              <br />
-              Aber nicht jedem Gesicht.
+              Nur die blauen Vorlesetexte sind für das Dorf. Namen im privaten
+              Bereich bleiben geheim.
             </p>
           </div>
         </aside>
@@ -783,100 +797,234 @@ export function ModeratorScreen({
   );
 }
 /** Wer in dieser Auflösung ausgeschieden ist, wie es öffentlich angesagt wird. */
-function deathList(s: GameState) {
+function deathList(s: GameState, deaths: string[]) {
   return (
-    s
-      .resolution!.deaths.map((id) => {
+    deaths
+      .map((id) => {
         const p = s.players.find((x) => x.id === id)!;
         return `${p.name}${s.config.revealRoleOnDeath ? ` (${roleInfo[p.role].name})` : ""}`;
       })
       .join(", ") || "Niemand ist ausgeschieden."
   );
 }
-function ConversionNotices({
+function ResolutionPanel({
   s,
+  send,
   showPrivate,
+  onPublic,
 }: {
   s: GameState;
+  send: (a: Action) => boolean;
   showPrivate: ShowPrivate;
+  onPublic: () => void;
 }) {
-  const converted = alive(s).filter((p) => s.newlyConverted.includes(p.id));
-  if (!converted.length) return null;
+  const res = s.resolution!;
+  const morning = res.source === "night" && !res.announced;
+  const [informed, setInformed] = useDraft("informed", []);
+  const notices = privateNotices(s);
+  const pending = notices.filter(({ person }) => !informed.includes(person.id));
+  const { previous, fresh } = deathGroups(s);
+  const spared = s.players.find((p) => p.id === res.spared);
+  const sinceShot = res.announced && fresh.length > 0;
+  const title = pending.length
+    ? morning
+      ? "Das Dorf schläft noch."
+      : "Kurze Pause für das Dorf."
+    : !res.announced
+      ? morning
+        ? "Ein neuer Morgen."
+        : res.source === "day"
+          ? "Das Dorf hat entschieden."
+          : "Der Spielstand wurde korrigiert."
+      : res.hunters.length
+        ? "Ein letzter Schuss."
+        : sinceShot
+          ? "Nach dem Schuss."
+          : "Alle Folgen sind geklärt.";
   return (
-    <section className="conversion-notices">
-      <strong>
-        <LockKeyhole size={15} /> Nur für dich als Moderator
-      </strong>
-      {converted.map((p) => {
-        const partnerId = partner(s, p.id);
-        const other =
-          s.config.cupidMode === "mixed" &&
-          partnerId &&
-          !s.newlyConverted.includes(partnerId)
-            ? alive(s).find((x) => x.id === partnerId)
-            : undefined;
-        const ability =
-          p.role === "piper"
-            ? "Du verzauberst niemanden mehr."
-            : p.role === "jester" || p.role === "angel"
-              ? "Dein bisheriges Soloziel entfällt."
-              : p.role === "wildChild" || p.role === "villager"
-                ? ""
-                : "Du behältst deine bisherige Fähigkeit.";
-        const goal =
-          teamOf(s, p) === "lovers"
-            ? "Du gewinnst nur mit deinem Partner, wenn ihr die letzten beiden Überlebenden seid."
-            : "Du gewinnst ab jetzt mit dem Rudel.";
-        return (
-          <div key={p.id}>
-            <p>
-              {p.name} gehört ab jetzt heimlich zum Rudel. Bitte einzeln
-              informieren.
-            </p>
-            <div className="button-row">
-              <button
-                className="secondary"
-                onClick={() =>
-                  showPrivate({
-                    title: "Für " + p.name,
-                    lead: "Du bist jetzt",
-                    big: "Werwolf",
-                    icon: "werewolf",
-                    text: [
-                      "Ab der nächsten Nacht erwachst du mit dem Rudel.",
-                      ability,
-                      goal,
-                    ]
-                      .filter(Boolean)
-                      .join(" "),
-                  })
-                }
-              >
-                <Eye size={16} /> Privat zeigen · {p.name}
-              </button>
-              {other && (
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    showPrivate({
-                      title: "Für " + other.name,
-                      lead: "Euer Liebespaar",
-                      big: "Euer Ziel",
-                      text: pairTeam(s)
-                        ? "Ihr gewinnt nur noch zu zweit als letzte Überlebende."
-                        : "Ihr gehört jetzt beide zu den Wölfen und gewinnt mit dem Rudel.",
-                    })
-                  }
-                >
-                  <Heart size={16} /> Paarziel für {other.name}
-                </button>
-              )}
-            </div>
-          </div>
-        );
-      })}
-    </section>
+    <>
+      <Eyebrow>
+        {pending.length
+          ? "Zuerst privat informieren"
+          : morning
+            ? "Das Dorf erwacht"
+            : res.announced
+              ? "Todesfolgen"
+              : "Die Entscheidung steht"}
+      </Eyebrow>
+      <h1>{title}</h1>
+      <section className="action-panel resolution-panel">
+        {!!notices.length && (
+          <details
+            className="conversion-notices"
+            key={pending.length ? "open" : "done"}
+            open={pending.length > 0}
+          >
+            <summary>
+              <PrivateLabel /> ·{" "}
+              {pending.length ? "Einzeln informieren" : "Alle informiert"}
+            </summary>
+            {pending.length > 0 && (
+              <p>
+                {morning
+                  ? "Lass alle Augen geschlossen. Tippe jede Person einzeln an und zeige ihr nur ihre Karte. Danach schließt sie die Augen wieder."
+                  : "Bitte alle kurz, die Augen zu schließen. Informiere jede Person einzeln und unauffällig. Erst danach schauen alle wieder auf."}
+              </p>
+            )}
+            {notices.map(({ person, kind }) => {
+              const done = informed.includes(person.id);
+              const mark = () =>
+                setInformed([...new Set([...informed, person.id])]);
+              const wolf = kind === "wolf";
+              return (
+                <div key={person.id} className="notice-recipient">
+                  <p>
+                    {atSeat(person)}{" "}
+                    {wolf
+                      ? "gehört ab jetzt heimlich zum Rudel."
+                      : "erfährt das aktuelle Paarziel."}
+                  </p>
+                  <div className="button-row">
+                    <button
+                      className="secondary"
+                      onClick={() =>
+                        showPrivate({
+                          ...noticeCard(s, person, kind),
+                          onDismiss: mark,
+                        })
+                      }
+                    >
+                      {wolf ? <Eye size={16} /> : <Heart size={16} />}
+                      {wolf ? "Privat zeigen · " : "Paarziel für "}
+                      {person.name}
+                    </button>
+                    <label className="notice-check">
+                      <input
+                        type="checkbox"
+                        checked={done}
+                        aria-label={person.name + " informiert"}
+                        onChange={() =>
+                          done
+                            ? setInformed(
+                                informed.filter((id) => id !== person.id),
+                              )
+                            : mark()
+                        }
+                      />
+                      {done ? "Informiert" : "Schon persönlich informiert"}
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+            {pending.length > 0 && (
+              <p role="status">
+                Noch offen · {pending.map((n) => n.person.name).join(", ")}
+              </p>
+            )}
+          </details>
+        )}
+        {!pending.length && (
+          <>
+            {!res.announced ? (
+              <>
+                <ReadAloud label="Öffentliche Ansage">
+                  {morning && <p>Das Dorf erwacht. Öffnet die Augen.</p>}
+                  <p>
+                    {spared
+                      ? `${spared.name} ist der Dorfdepp! ${spared.name} bleibt am Leben, darf aber nicht mehr abstimmen.`
+                      : fresh.length
+                        ? `Ausgeschieden: ${deathList(s, fresh)}.`
+                        : "Niemand ist ausgeschieden."}
+                  </p>
+                  {morning && <MorningNews s={s} />}
+                </ReadAloud>
+                <p className="small muted">
+                  Keine Todesursachen, verbrauchten Tränke oder Beziehungen
+                  ansagen.
+                </p>
+                <div className="button-row">
+                  <button className="secondary" onClick={onPublic}>
+                    <Eye size={16} /> Öffentlich zeigen
+                  </button>
+                  <ConfirmButton onClick={() => send({ type: "ANNOUNCE" })}>
+                    Ansage erfolgt
+                  </ConfirmButton>
+                </div>
+              </>
+            ) : (
+              <>
+                {sinceShot && (
+                  <ReadAloud label="Nur neu Ausgeschiedene vorlesen">
+                    Neu ausgeschieden: {deathList(s, fresh)}.
+                  </ReadAloud>
+                )}
+                {previous.length > 0 && (
+                  <p className="small muted">
+                    Schon angesagt · {deathList(s, previous)}
+                  </p>
+                )}
+                {res.hunters.length ? (
+                  <HunterChoice s={s} send={send} />
+                ) : (
+                  <>
+                    {!sinceShot && (
+                      <p>
+                        Niemand ist zusätzlich ausgeschieden. Keine weitere
+                        Ansage nötig.
+                      </p>
+                    )}
+                    <ConfirmButton
+                      onClick={() => send({ type: "FINISH_RESOLUTION" })}
+                    >
+                      Weiter
+                    </ConfirmButton>
+                  </>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </section>
+    </>
   );
+}
+
+function noticeCard(
+  s: GameState,
+  p: Player,
+  kind: "wolf" | "partner",
+): PrivateMessage {
+  if (kind === "partner")
+    return {
+      title: "Für " + p.name,
+      lead: "Euer Liebespaar",
+      big: "Euer Ziel",
+      text: pairTeam(s)
+        ? "Ihr gewinnt nur noch zu zweit als letzte Überlebende."
+        : "Ihr gehört jetzt beide zu den Wölfen und gewinnt mit dem Rudel.",
+    };
+  const ability =
+    p.role === "piper"
+      ? "Du verzauberst niemanden mehr."
+      : p.role === "jester" || p.role === "angel"
+        ? "Dein bisheriges Soloziel entfällt."
+        : p.role === "wildChild" || p.role === "villager"
+          ? ""
+          : "Du behältst deine bisherige Fähigkeit.";
+  const goal =
+    teamOf(s, p) === "lovers"
+      ? "Du gewinnst nur mit deinem Partner, wenn ihr die letzten beiden Überlebenden seid."
+      : "Du gewinnst ab jetzt mit dem Rudel.";
+  return {
+    title: "Für " + p.name,
+    lead: "Du bist jetzt",
+    big: "Werwolf",
+    icon: "werewolf",
+    text: ["Ab der nächsten Nacht erwachst du mit dem Rudel.", ability, goal]
+      .filter(Boolean)
+      .join(" "),
+  };
 }
 function MorningNews({ s }: { s: GameState }) {
   const raven = s.ravenMark
@@ -887,8 +1035,8 @@ function MorningNews({ s }: { s: GameState }) {
     <div className="morning-news">
       {s.bearGrowl && (
         <p>
-          <PawPrint size={18} /> Der Bär brummt! Neben dem Bärenführer sitzt ein
-          Werwolf.
+          <PawPrint size={18} /> Beim Erwachen hat der Bär gebrummt. Zu diesem
+          Zeitpunkt saß ein Werwolf neben dem Bärenführer.
         </p>
       )}
       {raven && (
@@ -908,10 +1056,12 @@ function HunterChoice({
   send: (a: Action) => boolean;
 }) {
   const id = s.resolution!.hunters[0];
+  const hunter = s.players.find((p) => p.id === id)!;
   return (
     <ChoicePanel
-      title={`${s.players.find((p) => p.id === id)!.name} entscheidet.`}
-      description={`${s.players.find((p) => p.id === id)!.role === "actor" ? "Der Gaukler spielt heute den Jäger. Er" : "Der Jäger"} darf einmal auf eine noch lebende Person schießen oder verzichten. Danach werden weitere Todesfolgen aufgelöst.`}
+      title={`${atSeat(hunter)} entscheidet.`}
+      call={`${hunter.name}, auf wen möchtest du schießen? Du darfst auch verzichten.`}
+      description={`${hunter.role === "actor" ? "Der Gaukler spielt heute den Jäger. Er" : "Der Jäger"} darf nach dem Ausscheiden einmal auf eine lebende Person schießen. Warte auf die Wahl oder den Verzicht.`}
       players={getLegalTargets(s, "hunter", id)}
       noneLabel="Auf den Schuss verzichten"
       onSubmit={(target) => send({ type: "HUNTER", target })}
@@ -922,6 +1072,7 @@ function ChoicePanel({
   title,
   eyebrow,
   description,
+  call,
   players,
   noneLabel,
   onSubmit,
@@ -929,6 +1080,7 @@ function ChoicePanel({
   title: string;
   eyebrow?: string;
   description: string;
+  call: string;
   players: Player[];
   noneLabel: string;
   onSubmit: (id: string | null) => boolean;
@@ -938,6 +1090,8 @@ function ChoicePanel({
     <>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
       <h2>{title}</h2>
+      <ReadAloud>{call}</ReadAloud>
+      <PrivateLabel />
       <p>{description}</p>
       <TargetPicker
         players={players}
@@ -1050,14 +1204,15 @@ function VotePanel({
             : `Tag ${dayNumber(s)} · ${s.dayVotes > 1 ? "Zweite Abstimmung" : "Eine Stimme pro Person"}`}
       </Eyebrow>
       <h1>{mayor ? "Wer führt euren Dorfrat?" : "Das Dorf hat die Wahl."}</h1>
-      <p className="lead">
+      <ReadAloud>
         {mayor
-          ? "Jeder hat eine Stimme. Selbstwahl und Partnerwahl sind erlaubt."
-          : "Alle zeigen gleichzeitig auf eine Person oder enthalten sich."}
+          ? "Wählt euren Bürgermeister. Ihr dürft euch selbst oder euren Partner wählen."
+          : "Zeigt gleichzeitig auf eine andere Person oder enthaltet euch."}
         {v.runoff
           ? " In dieser einzigen Stichwahl sind nur die führenden Kandidaten wählbar."
           : ""}
-      </p>
+      </ReadAloud>
+      <PrivateLabel />
       <div className="segmented" role="group" aria-label="Stimmen erfassen">
         <button
           aria-pressed={mode === "count"}

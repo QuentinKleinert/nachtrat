@@ -205,6 +205,10 @@ POOLS.forEach((part, i) =>
               : (pick(getLegalTargets(s, kind, item.actorId ?? undefined))
                   ?.name ?? null);
           let result = false;
+          if (step === "lovers" || step === "charmed") {
+            await expect(page.locator(".signal-panel")).toBeVisible();
+            await confirm(page);
+          }
           if (item.phantom)
             await expect(
               page.getByRole("heading", { name: "Scheinaufruf" }),
@@ -300,6 +304,12 @@ POOLS.forEach((part, i) =>
           await confirm(page);
           break;
         case "resolution":
+          for (const recipient of await page
+            .locator(".notice-recipient button")
+            .all()) {
+            await recipient.click();
+            await hidePrivate(page);
+          }
           if (s.resolution!.announced && s.resolution!.hunters.length)
             await tap(
               page,

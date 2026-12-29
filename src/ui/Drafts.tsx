@@ -2,6 +2,9 @@ import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 
 interface Fields {
+  signalled: boolean;
+  called: boolean;
+  informed: string[];
   target: string;
   second: string;
   heal: boolean;

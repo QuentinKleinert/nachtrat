@@ -10,7 +10,7 @@ export function PickButtons({
   onPick,
 }: {
   label: string;
-  options: { id: string; name: string; quiet?: boolean }[];
+  options: { id: string; name: string; seat?: number; quiet?: boolean }[];
   selected: string[];
   onPick: (id: string) => void;
 }) {
@@ -26,6 +26,11 @@ export function PickButtons({
             aria-pressed={selected.includes(o.id)}
             onClick={() => onPick(o.id)}
           >
+            {o.seat !== undefined && (
+              <small className="seat-marker" aria-hidden="true">
+                {o.seat + 1}
+              </small>
+            )}
             {o.name}
           </button>
         ))}
@@ -54,7 +59,7 @@ export function TargetPicker({
   allowNone = true,
   noneLabel = "Aussetzen / kein Ziel",
 }: {
-  players: { id: string; name: string }[];
+  players: { id: string; name: string; seat?: number }[];
   value: string;
   onChange: (v: string) => void;
   label?: string;
@@ -65,7 +70,7 @@ export function TargetPicker({
     <PickButtons
       label={label}
       options={[
-        ...players.map((p) => ({ id: p.id, name: p.name })),
+        ...players,
         ...(allowNone ? [{ id: "none", name: noneLabel, quiet: true }] : []),
       ]}
       selected={[value]}

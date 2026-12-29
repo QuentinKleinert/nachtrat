@@ -125,6 +125,11 @@ test("Hexe behält Trankauswahl hinter der PIN-Sperre, kein doppelter Aufruf", a
     poisonTarget: s.players[0].id,
   });
   await expect(page.locator("html")).toHaveAttribute("data-spoken", "2");
+  await expect(page.locator(".closing-cue")).toContainText(
+    "Schließt jetzt wieder die Augen.",
+  );
+  await button(page, "Alle Augen zu · Weiter").click();
+  await expect(page.locator("html")).toHaveAttribute("data-spoken", "3");
   await expect(page.locator(".pick-option[aria-pressed=true]")).toHaveCount(0);
 });
 test("Doppelte Stimme lässt sich enthalten, öffentliche Ansicht behält den Wahlentwurf", async ({
@@ -245,6 +250,10 @@ test("Zwei Wechsel, zwei getrennte Ziele, kein erneuter Hinweis nach der Tageswa
   await expect(page.locator(".private-full")).not.toContainText(witch.name);
   await closePrivate(page);
   await expect(button(page, "Paarziel für " + partner.name)).toBeVisible();
+  await expect(button(page, "Ansage erfolgt")).toHaveCount(0);
+  await button(page, "Paarziel für " + partner.name).click();
+  await expect(page.locator(".private-full")).not.toContainText(witch.name);
+  await closePrivate(page);
   await confirm(page);
   await button(page, "Zur Abstimmung").click();
   await confirm(page);
@@ -406,4 +415,302 @@ test("Zusätzlicher Gast setzt Rollen und Hausregeln nicht zurück", async ({
   await expect(page.getByLabel("Stimme des Bürgermeisters")).toHaveValue(
     "double",
   );
+});
+
+test("Scheinaufruf nennt ausgeschiedene Seherin ausschließlich privat", async ({
+  page,
+}) => {
+  const s = game(["seer"]);
+  const seer = s.players.find((p) => p.role === "seer")!;
+  seer.alive = false;
+  seer.deathRecord = { causes: ["day_vote"], phaseId: "1-day" };
+  s.round = 2;
+  s.phase = "night";
+  s.nightStep = "seer";
+  await open(page, s);
+  const wake = page.locator(".night-main > .read-aloud .cue-text");
+  const text = await wake.innerText();
+  await expect(page.locator(".night-task")).toContainText(
+    seer.name + " (Platz " + (seer.seat + 1) + ") ist ausgeschieden.",
+  );
+  await expect(page.locator(".acting,.pick-option")).toHaveCount(0);
+  await button(page, "Öffentliche Ansicht").click();
+  await expect(page.locator(".public-call")).toHaveText(text);
+  await expect(page.locator(".public-main")).not.toContainText(seer.name);
+  await expect(page.locator(".public-main")).not.toContainText("Scheinaufruf");
+});
+
+test("Stilles Zeichen vor dem Aufruf, dann Paarziel und automatische Schließpause", async ({
+  page,
+}) => {
+  const s = game(["cupid"]);
+  s.phase = "night";
+  s.nightStep = "lovers";
+  s.lovers = [s.players[2].id, s.players[6].id];
+  await page.addInitScript(() => {
+    localStorage.setItem("nachtrat.autoRead", "on");
+    const calls: string[] = [];
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        speak: (u: SpeechSynthesisUtterance) => {
+          calls.push(u.text);
+          document.documentElement.dataset.calls = JSON.stringify(calls);
+          setTimeout(
+            () => u.onend?.call(u, new Event("end") as SpeechSynthesisEvent),
+            80,
+          );
+        },
+        cancel: () => {},
+        getVoices: () => [],
+      },
+    });
+  });
+  const calls = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(document.documentElement.dataset.calls ?? "[]") as string[],
+    );
+  await open(page, s);
+  await expect(page.locator(".signal-panel")).toBeVisible();
+  expect(await calls()).toEqual([]);
+  await button(page, "Öffentliche Ansicht").click();
+  await expect(page.locator(".public-main")).not.toContainText("öffnet");
+  await button(page, "Zum Moderator").click();
+  await button(page, "Ich bin der Moderator").click();
+  await button(page, "Zeichen gegeben").click();
+  await expect(page.locator(".confirm-step")).toBeDisabled();
+  await button(page, "Paar privat informieren").click();
+  await expect(page.locator(".private-big")).toHaveText("Clara & Greta");
+  await closePrivate(page);
+  expect(await calls()).toHaveLength(1);
+  await confirm(page);
+  await expect(page.locator(".closing-cue")).toBeVisible();
+  expect(await calls()).toHaveLength(2);
+  await expect(page.locator(".night-main .actor-line")).toBeVisible();
+  const spoken = await calls();
+  expect(spoken).toHaveLength(3);
+  expect(spoken[0]).toContain("Zeichen");
+  expect(spoken[1]).toContain("Schließt");
+  expect(spoken[2]).toContain("Wölfe");
+  expect(spoken.join(" ")).not.toMatch(/Clara|Greta|Platz|Paarziel/);
+});
+
+test("Flötenspieler mit einem Ziel, keine vorzeitige Gruppenansage", async ({
+  page,
+}) => {
+  const s = game(["piper"]);
+  s.phase = "night";
+  s.nightStep = "piper";
+  const [left, ...rest] = s.players.filter((p) => p.role !== "piper");
+  s.charmed = rest.map((p) => p.id);
+  await open(page, s);
+  await expect(page.locator(".cue-text")).not.toContainText("zwei");
+  await expect(page.locator(".pick-option")).toHaveCount(1);
+  await button(page, left.name).click();
+  await confirm(page);
+  await expect(page.locator(".signal-panel .actor-chips span")).toHaveCount(
+    rest.length + 1,
+  );
+  await expect(page.locator(".signal-panel .actor-chips")).toContainText("neu");
+  await expect(page.locator(".read-aloud")).toHaveCount(0);
+  await button(page, "Zeichen gegeben").click();
+  await expect(page.locator(".night-main > .read-aloud")).toContainText(
+    "verzaubert",
+  );
+  await confirm(page);
+  expect((await stored(page)).phase).toBe("nightReview");
+});
+
+test("Ohne Tränke gibt es keine falsche Auswahl und kein sichtbares Wolfsopfer", async ({
+  page,
+}) => {
+  const s = game(["witch"]);
+  s.phase = "night";
+  s.nightStep = "witch";
+  s.nightDraft.wolfTarget = s.players[0].id;
+  s.potions = { heal: false, poison: false };
+  await open(page, s);
+  await expect(page.locator(".step-summary")).toContainText(
+    "Beide Tränke verbraucht",
+  );
+  await expect(page.locator(".night-task")).not.toContainText("behalten");
+  await expect(
+    page.locator(".night-task input,.night-task .pick-option"),
+  ).toHaveCount(0);
+  await confirm(page);
+  expect((await stored(page)).nightDraft).toMatchObject({
+    heal: false,
+    poisonTarget: null,
+  });
+});
+
+test("Offener Seitenwechsel bleibt bei Fokusverlust, öffentlicher Ansicht und Reload geschützt", async ({
+  page,
+}) => {
+  const s = game(["urwolf"]);
+  const p = s.players.find((x) => x.role === "villager")!;
+  s.nightDraft.wolfTarget = p.id;
+  s.nightDraft.infect = true;
+  await open(page, go(s, { type: "CONFIRM_NIGHT" }));
+  await button(page, "Privat zeigen · " + p.name).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await button(page, "Ich bin der Moderator").click();
+  await expect(page.getByLabel(p.name + " informiert")).not.toBeChecked();
+  await button(page, "Öffentliche Ansicht").click();
+  await expect(page.locator(".public-main")).not.toContainText(p.name);
+  await expect(page.locator(".public-main")).not.toContainText("Rudel");
+  await button(page, "Zum Moderator").click();
+  await button(page, "Ich bin der Moderator").click();
+  await expect(page.locator(".confirm-step")).toHaveCount(0);
+  await page.reload();
+  await button(page, "Partie fortsetzen").click();
+  await button(page, "Ich bin der Moderator").click();
+  await expect(page.locator(".resolution-panel .read-aloud")).toHaveCount(0);
+  await page.getByLabel(p.name + " informiert").check();
+  await expect(page.locator(".resolution-panel .read-aloud")).toContainText(
+    "Das Dorf erwacht",
+  );
+  await confirm(page);
+  expect((await stored(page)).phase).toBe("dayDiscussion");
+});
+
+test("Jäger folgt separat, Liebestod und Schuss werden nur einmal angesagt", async ({
+  page,
+}) => {
+  let s = game(["hunter", "cupid"]);
+  const hunter = s.players.find((p) => p.role === "hunter")!;
+  const [a, b] = s.players.filter((p) => p.role === "villager");
+  s.lovers = [a.id, b.id];
+  s.nightDraft.wolfTarget = hunter.id;
+  s = go(s, { type: "CONFIRM_NIGHT" });
+  await open(page, s);
+  await confirm(page);
+  await expect(page.locator(".roster-person.acting")).toContainText(
+    hunter.name,
+  );
+  await button(page, a.name).click();
+  await confirm(page);
+  await expect(page.locator(".read-aloud")).toContainText(a.name);
+  await expect(page.locator(".read-aloud")).toContainText(b.name);
+  await expect(page.locator(".read-aloud")).not.toContainText(hunter.name);
+  await expect(page.locator(".resolution-panel .muted")).toContainText(
+    hunter.name,
+  );
+  await button(page, "Öffentliche Ansicht").click();
+  await expect(page.locator(".public-deaths")).not.toContainText(hunter.name);
+  await expect(page.locator(".public-deaths h2")).toHaveText([a.name, b.name]);
+});
+
+test("18 Plätze bei geringer Höhe, kein Ziel und kein Knopf unter der Fußleiste", async ({
+  page,
+}) => {
+  const s = game(["cupid"], 18);
+  s.phase = "night";
+  s.nightStep = "werewolf";
+  await page.setViewportSize({ width: 1280, height: 680 });
+  await open(page, s);
+  const assertTargets = async () => {
+    const missing = await page
+      .locator(
+        ".night-task .pick-option,.night-task .confirm-step,.night-task .secondary",
+      )
+      .evaluateAll((els) =>
+        els
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return (
+              r.top < 0 ||
+              r.bottom > innerHeight ||
+              !el.contains(
+                document.elementFromPoint(
+                  r.left + r.width / 2,
+                  r.top + r.height / 2,
+                ),
+              )
+            );
+          })
+          .map((el) => el.textContent),
+      );
+    expect(missing).toEqual([]);
+  };
+  await expect(page.locator(".pick-option")).toHaveCount(
+    19 - s.config.wolfCount,
+  );
+  await assertTargets();
+  await page.locator(".pick-option").first().click();
+  await assertTargets();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await assertTargets();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1280, height: 680 });
+  s.nightStep = "lovers";
+  s.lovers = [s.players[0].id, s.players[17].id];
+  await open(page, s);
+  await button(page, "Zeichen gegeben").click();
+  await expect(button(page, "Paar privat informieren")).toBeInViewport({
+    ratio: 1,
+  });
+  await assertTargets();
+});
+
+test("Richterzeichen vor dem Einschlafen, kein geheimer Name auf der öffentlichen Seite", async ({
+  page,
+}) => {
+  const s = game(["judge"]);
+  s.phase = "nightIntro";
+  s.dayVotes = 1;
+  await open(page, s);
+  await expect(page.locator(".judge-offer")).toContainText(
+    s.players.find((p) => p.role === "judge")!.name,
+  );
+  await expect(page.locator(".judge-offer ~ .read-aloud")).toContainText(
+    "Nur ohne Zeichen vorlesen",
+  );
+  await button(page, "Öffentliche Ansicht").click();
+  await expect(page.locator(".public-main")).not.toContainText("Richter");
+  await expect(page.locator(".public-main")).not.toContainText("schließen");
+  await button(page, "Zum Moderator").click();
+  await button(page, "Ich bin der Moderator").click();
+  await button(page, "Zweite Abstimmung").click();
+  expect(await stored(page)).toMatchObject({
+    phase: "dayVote",
+    judgeUsed: true,
+    dayVotes: 2,
+  });
+});
+
+test("Seherin liest erst die private Karte, dann schließt die Stimme die Nachtaktion ab", async ({
+  page,
+}) => {
+  const s = game(["seer"]);
+  s.phase = "night";
+  s.nightStep = "seer";
+  await page.addInitScript(() => {
+    localStorage.setItem("nachtrat.autoRead", "on");
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        speak: (u: SpeechSynthesisUtterance) => {
+          document.documentElement.dataset.lastCall = u.text;
+        },
+        cancel: () => {},
+        getVoices: () => [],
+      },
+    });
+  });
+  const html = page.locator("html");
+  await open(page, s);
+  await page.locator(".pick-option").first().click();
+  await confirm(page);
+  await expect(page.locator(".private-big")).toBeVisible();
+  await expect(html).toHaveAttribute("data-last-call", /Die Seherin erwacht/);
+  await closePrivateWithPause();
+  async function closePrivateWithPause() {
+    await button(page, "Verbergen & zum Moderator").click();
+    await expect(html).toHaveAttribute("data-last-call", /Schließt jetzt/);
+    await button(page, "Alle Augen zu · Weiter").click();
+    await expect(html).toHaveAttribute("data-last-call", /Die Wölfe erwachen/);
+  }
 });
