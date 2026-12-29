@@ -71,8 +71,9 @@ async function hidePrivate(page: Page) {
   });
   expect(fits).toBe(true);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
-  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
-  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
+  // Ohne PIN geht es direkt weiter, ohne Zwischenklick.
+  await expect(page.locator(".private-full")).toHaveCount(0);
+  await expect(page.locator(".roster")).toBeVisible();
 }
 
 const POOLS: Partial<Config>[] = [

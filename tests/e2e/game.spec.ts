@@ -246,8 +246,7 @@ test("Dieb übernimmt Hexe; Einzelkarte enthält keine Moderator-DOM-Daten", asy
   );
   expect(await page.locator("body").innerText()).not.toContain("Ausgelassen");
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
-  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
-  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
+  await expect(page.locator(".roster")).toBeVisible();
   await tap(page, "Karte 1: Hexe", "Entscheidung des Diebes");
   await confirm(page);
   expect((await stored(page)).players[2].role).toBe("witch");
@@ -261,8 +260,7 @@ test("Dieb übernimmt Hexe; Einzelkarte enthält keine Moderator-DOM-Daten", asy
   );
   expect(await page.locator(".roster").count()).toBe(0);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
-  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
-  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
+  await expect(page.locator(".roster")).toBeVisible();
   await page.getByLabel("Heiltrank einsetzen").check();
   await tap(page, "Anna", "Gifttrank");
   await confirm(page);
@@ -296,8 +294,7 @@ test("Gemischtes Paar: Information geheim, Jägerfolge, Paarsieg", async ({
   expect(text).not.toContain("Werwolf");
   expect(await page.locator(".roster").count()).toBe(0);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
-  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
-  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
+  await expect(page.locator(".roster")).toBeVisible();
   const end = await stored(page);
   end.phase = "nightReview";
   end.nightStep = null;
@@ -691,7 +688,7 @@ test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat ge
     .click();
   await expect(page.getByText("Clara & David")).toBeVisible();
   await page.keyboard.press("Escape");
-  await unlock(page).catch(() => {});
+  await expect(page.locator(".roster")).toBeVisible();
   await confirm(page);
   // Seherin
   await tap(page, null);
@@ -704,7 +701,7 @@ test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat ge
   await confirm(page);
   await expect(page.getByText("Hier ist kein Werwolf.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await unlock(page).catch(() => {});
+  await expect(page.locator(".roster")).toBeVisible();
   // Rudel
   await expect(page.getByText("Private Aktion · Anna und Ben")).toBeVisible();
   await tap(page, names[5]);

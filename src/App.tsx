@@ -164,17 +164,23 @@ export default function App() {
       void keepScreenOn(false);
     };
   }, [playing]);
+  // Zurück in die Moderatoransicht, ohne Zwischenklick. Nur wer eine PIN
+  // gesetzt hat, will das Gerät auch nach jeder Einzelkarte sperren.
+  const locksAfterCard = !!game?.config.moderatorPin;
+  const hidePrivate = useCallback(() => {
+    setPrivateCard(null);
+    if (!locksAfterCard) return;
+    setPin("");
+    setUnlocked(false);
+  }, [locksAfterCard]);
   useEffect(() => {
     if (!privateCard) return;
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setPrivateCard(null);
-        setUnlocked(false);
-      }
+      if (e.key === "Escape") hidePrivate();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [privateCard]);
+  }, [privateCard, hidePrivate]);
   const lastCall = useRef("");
   useEffect(() => {
     if (
@@ -306,16 +312,7 @@ export default function App() {
   }
   let content;
   if (privateCard) {
-    content = (
-      <PrivateScreen
-        message={privateCard}
-        onHide={() => {
-          setPrivateCard(null);
-          setPin("");
-          setUnlocked(false);
-        }}
-      />
-    );
+    content = <PrivateScreen message={privateCard} onHide={hidePrivate} />;
   } else if (screen === "setup")
     content = (
       <SetupWizard

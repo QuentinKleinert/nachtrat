@@ -64,12 +64,14 @@ async function open(page: Page, s: GameState) {
     await page.getByLabel("Moderator-PIN").fill(s.config.moderatorPin);
   await button(page, "Ich bin der Moderator").click();
 }
-async function closePrivate(page: Page) {
+/** Mit PIN sperrt das Gerät nach jeder Einzelkarte, ohne PIN geht es weiter. */
+async function closePrivate(page: Page, pin = false) {
   await button(page, "Verbergen & zum Moderator").click();
-  await expect(page.locator(".private-full,.roster,.game-footer")).toHaveCount(
-    0,
-  );
-  await expect(button(page, "Ich bin der Moderator")).toBeVisible();
+  await expect(page.locator(".private-full")).toHaveCount(0);
+  if (pin) {
+    await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
+    await expect(button(page, "Ich bin der Moderator")).toBeVisible();
+  } else await expect(page.locator(".roster")).toBeVisible();
 }
 test("Hexe behält Trankauswahl hinter der PIN-Sperre, kein doppelter Aufruf", async ({
   page,
@@ -107,7 +109,7 @@ test("Hexe behält Trankauswahl hinter der PIN-Sperre, kein doppelter Aufruf", a
   await button(page, "Hexeninformation privat zeigen").click();
   await expect(page.locator(".roster")).toHaveCount(0);
   await expect(page.locator(".private-big")).toHaveText("Ben");
-  await closePrivate(page);
+  await closePrivate(page, true);
   await page.getByLabel("Moderator-PIN").fill("1111");
   await button(page, "Ich bin der Moderator").click();
   await expect(page.locator(".roster")).toHaveCount(0);
@@ -236,14 +238,12 @@ test("Zwei Wechsel, zwei getrennte Ziele, kein erneuter Hinweis nach der Tageswa
   await expect(page.locator(".private-full")).not.toContainText(child.name);
   await expect(page.locator(".private-full")).not.toContainText("Partner");
   await closePrivate(page);
-  await button(page, "Ich bin der Moderator").click();
   await button(page, "Privat zeigen · " + child.name).click();
   await expect(page.locator(".private-full")).toContainText(
     "nur mit deinem Partner",
   );
   await expect(page.locator(".private-full")).not.toContainText(witch.name);
   await closePrivate(page);
-  await button(page, "Ich bin der Moderator").click();
   await expect(button(page, "Paarziel für " + partner.name)).toBeVisible();
   await confirm(page);
   await button(page, "Zur Abstimmung").click();
@@ -290,7 +290,6 @@ test("Rückgabe bleibt bei Wildem Kind und drei Gauklerkarten erreichbar", async
       .evaluate((el) => el.scrollHeight - el.clientHeight),
   ).toBeLessThan(2);
   await closePrivate(page);
-  await button(page, "Ich bin der Moderator").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Karten privat zeigen").click();
   await expect(page.locator(".private-cards section")).toHaveCount(3);
@@ -354,8 +353,8 @@ test("Eine verliebte Schwester sieht nur ihre Schwester und kein falsches Siegzi
   await expect(page.locator(".private-full")).not.toContainText(wolf.name);
   await expect(page.locator(".private-full")).not.toContainText("Dorf");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".private-full,.roster")).toHaveCount(0);
-  await expect(button(page, "Ich bin der Moderator")).toBeVisible();
+  await expect(page.locator(".private-full")).toHaveCount(0);
+  await expect(page.locator(".roster")).toBeVisible();
 });
 for (const step of ["whiteWolf", "bigBadWolf"] as const) {
   test(`Unzulässiges zweites Opfer fehlt in der Auswahl für ${step}`, async ({
