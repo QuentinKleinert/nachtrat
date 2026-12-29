@@ -1,6 +1,12 @@
 // Bundle exactly one application for a file-based Vercel deployment.
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { resolve, relative } from "node:path";
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 const online = process.argv[2] === "online";
 const root = resolve(import.meta.dirname, "../..");
 const app = online ? resolve(root, "online") : root;
@@ -33,4 +39,13 @@ for (const f of [
   ...(online ? ["api", "server"] : []),
 ])
   collect(resolve(app, f));
-console.log(JSON.stringify(files));
+// Mit Zielordner: die fertige App dorthin schreiben. Ohne: Manifest ausgeben.
+const target = process.argv[3];
+if (target) {
+  for (const f of files) {
+    const path = resolve(target, f.file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, f.data);
+  }
+  console.log(files.length + " Dateien nach " + target);
+} else console.log(JSON.stringify(files));
