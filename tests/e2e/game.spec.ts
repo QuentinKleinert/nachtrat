@@ -418,6 +418,36 @@ test("Zweiter Tab ist schreibgeschützt und kann bewusst übernehmen", async ({
     page.getByRole("button", { name: "Neue Partie beginnen" }),
   ).toBeDisabled();
 });
+test("Übernehmen klappt auch, wenn der andere Tab gerade langsam ist", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Neue Partie beginnen" }),
+  ).toBeEnabled();
+  const other = await context.newPage();
+  await other.goto("/");
+  await other
+    .getByRole("button", { name: "Steuerung übernehmen", exact: true })
+    .click();
+  // Der erste Tab reagiert anderthalb Sekunden lang auf nichts.
+  const busy = page.evaluate(() => {
+    const end = Date.now() + 1500;
+    while (Date.now() < end);
+  });
+  await other
+    .getByRole("dialog")
+    .getByRole("button", { name: "Steuerung übernehmen", exact: true })
+    .click();
+  await busy;
+  await expect(
+    other.getByRole("button", { name: "Neue Partie beginnen" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Neue Partie beginnen" }),
+  ).toBeDisabled();
+});
 test("Beschädigter Speicher erklärt Fehler und bietet Rohdatenexport", async ({
   page,
 }) => {

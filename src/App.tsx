@@ -90,18 +90,30 @@ export default function App() {
       );
       return () => bc.close();
     }
-    void navigator.locks.request(
-      "nachtrat-writer",
-      { ifAvailable: true },
-      async (lock) => {
-        if (!lock || disposed) return;
-        setOwnsLock(true);
-        await new Promise<void>((resolve) => {
-          release.current = resolve;
-        });
-        if (!disposed) setOwnsLock(false);
-      },
-    );
+    // Beim bewussten Übernehmen warten, bis der andere Tab losgelassen hat.
+    // Er darf dabei langsam sein, zum Beispiel im Hintergrund.
+    const taking = lockAttempt > 0;
+    const waiting = new AbortController();
+    navigator.locks
+      .request(
+        "nachtrat-writer",
+        taking ? { signal: waiting.signal } : { ifAvailable: true },
+        async (lock) => {
+          if (!lock || disposed) return;
+          if (taking) {
+            // Bis eben konnte der andere Tab noch speichern.
+            const saved = readGame();
+            setGame(saved.game);
+            setError(saved.error);
+          }
+          setOwnsLock(true);
+          await new Promise<void>((resolve) => {
+            release.current = resolve;
+          });
+          if (!disposed) setOwnsLock(false);
+        },
+      )
+      .catch(() => {}); // Abgebrochen: Ein neuer Versuch läuft schon.
     const change = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
         const next = readGame();
@@ -115,6 +127,7 @@ export default function App() {
     window.addEventListener("storage", change);
     return () => {
       disposed = true;
+      waiting.abort();
       release.current?.();
       release.current = null;
       bc.close();
