@@ -1,4 +1,5 @@
 import { getLegalTargets } from "../../src/laptop/game";
+import { wakeCalls } from "../../src/laptop/moderation";
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { Config, GameState, Role } from "../../src/game/types";
@@ -205,14 +206,13 @@ POOLS.forEach((part, i) =>
               : (pick(getLegalTargets(s, kind, item.actorId ?? undefined))
                   ?.name ?? null);
           let result = false;
-          if (step === "lovers" || step === "charmed") {
-            await expect(page.locator(".signal-panel")).toBeVisible();
-            await confirm(page);
-          }
+          await expect(page.locator(".read-aloud").last()).toContainText(
+            wakeCalls[step],
+          );
           if (item.phantom)
-            await expect(
-              page.getByRole("heading", { name: "Scheinaufruf" }),
-            ).toBeVisible();
+            await expect(page.locator(".night-main")).toContainText(
+              "Scheinaufruf",
+            );
           else if (step === "cupid" || step === "piper") {
             const pool = getLegalTargets(s, step).map((p) => p.name);
             const label =
@@ -266,7 +266,7 @@ POOLS.forEach((part, i) =>
             }
           } else if (step === "lovers") {
             await page
-              .getByRole("button", { name: "Paar privat informieren" })
+              .getByRole("button", { name: "Dem Paar sein Ziel zeigen" })
               .click();
             await hidePrivate(page);
           } else if (step === "urwolf") {
@@ -298,6 +298,34 @@ POOLS.forEach((part, i) =>
           }
           await confirm(page);
           if (result) await hidePrivate(page);
+          // Zwischendurch „Zurück“: Die Auswahl steht wieder da, und erneutes
+          // Bestätigen ergibt genau denselben Spielstand.
+          if (rng(4) === 0) {
+            const facts = (x: GameState) => ({
+              ...x,
+              revision: 0,
+              savedAt: "",
+              processedActionIds: [],
+              undoHistory: [],
+            });
+            await expect
+              .poll(async () => (await stored(page)).revision)
+              .toBe(revision + 1);
+            const before = await stored(page);
+            await page
+              .getByRole("button", { name: "Zurück", exact: true })
+              .click();
+            await expect
+              .poll(async () => (await stored(page)).revision)
+              .toBe(revision + 2);
+            expect(facts(await stored(page))).toEqual(facts(s));
+            await confirm(page);
+            if (result) await hidePrivate(page);
+            await expect
+              .poll(async () => (await stored(page)).revision)
+              .toBe(revision + 3);
+            expect(facts(await stored(page))).toEqual(facts(before));
+          }
           break;
         }
         case "nightReview":

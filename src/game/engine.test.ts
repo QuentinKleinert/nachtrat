@@ -1634,3 +1634,38 @@ describe("Kartentexte", () => {
     );
   });
 });
+
+describe("Verliebter Wolf", () => {
+  const game = () => {
+    const s = fixture(["werewolf", "bigBadWolf", "villager", "villager"]);
+    s.config.wolfCount = 2;
+    return s;
+  };
+  const ids = (s: GameState, action: "werewolf" | "bigBadWolf", a?: string) =>
+    getLegalTargets(s, action, a).map((p) => p.id);
+  it("Das übrige Rudel darf den Partner wählen, dann sterben beide", () => {
+    let s = game();
+    s.lovers = ["0", "2"];
+    expect(ids(s, "werewolf")).toContain("2");
+    // Er selbst darf seinem Partner nicht schaden.
+    expect(ids(s, "werewolf", "0")).not.toContain("2");
+    expect(ids(s, "werewolf", "1")).toContain("2");
+    s.nightDraft = { ...emptyNight(), wolfTarget: "2" };
+    s = cmd(s, { type: "CONFIRM_NIGHT" });
+    expect([...s.resolution!.deaths].sort()).toEqual(["0", "2"]);
+  });
+  it("Jagt er allein, bleibt der Partner geschützt", () => {
+    const s = game();
+    s.lovers = ["0", "2"];
+    s.players[1].alive = false;
+    expect(ids(s, "werewolf")).not.toContain("2");
+    expect(ids(s, "werewolf")).toContain("3");
+  });
+  it("Der Große böse Wolf verschont nur den eigenen Partner", () => {
+    const s = game();
+    s.lovers = ["1", "2"];
+    expect(ids(s, "bigBadWolf")).not.toContain("2");
+    s.lovers = ["0", "2"];
+    expect(ids(s, "bigBadWolf")).toContain("2");
+  });
+});

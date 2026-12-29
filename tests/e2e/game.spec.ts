@@ -252,9 +252,7 @@ test("Dieb übernimmt Hexe; Einzelkarte enthält keine Moderator-DOM-Daten", asy
   expect((await stored(page)).players[2].role).toBe("witch");
   while ((await stored(page)).nightStep !== "witch")
     await nightStep(page, await stored(page));
-  await page
-    .getByRole("button", { name: "Hexeninformation privat zeigen" })
-    .click();
+  await page.getByRole("button", { name: "Der Hexe das Opfer zeigen" }).click();
   expect(await page.locator("body").innerText()).toContain(
     "Gifttrank: verfügbar",
   );
@@ -287,11 +285,9 @@ test("Gemischtes Paar: Information geheim, Jägerfolge, Paarsieg", async ({
   await tap(page, "Anna", "Zwei Verliebte antippen");
   await tap(page, "Emma", "Zwei Verliebte antippen");
   await confirm(page);
-  await expect(page.locator(".signal-panel")).toContainText("Anna (Platz 1)");
-  await expect(page.locator(".signal-panel")).toContainText("Emma (Platz 5)");
-  await page.getByRole("button", { name: "Zeichen gegeben" }).click();
-  await expect(page.locator(".confirm-step")).toBeDisabled();
-  await page.getByRole("button", { name: "Paar privat informieren" }).click();
+  await expect(page.locator(".signal-panel")).toContainText("Anna");
+  await expect(page.locator(".signal-panel")).toContainText("Emma");
+  await page.getByRole("button", { name: "Dem Paar sein Ziel zeigen" }).click();
   const text = await page.locator("body").innerText();
   expect(text).toContain("Anna & Emma");
   expect(text).toContain("wenn ihr beide als Letzte übrig seid");
@@ -707,10 +703,7 @@ test("Erste Nacht mit Schwestern, Fuchs und Urwolf: Infektion wird nur privat ge
   await page.keyboard.press("Escape");
   await expect(page.locator(".roster")).toBeVisible();
   // Rudel
-  await expect(page.locator(".actor-chips span")).toHaveText([
-    "Anna (Platz 1)",
-    "Ben (Platz 2)",
-  ]);
+  await expect(page.locator(".actor-chips span")).toHaveText(["Anna", "Ben"]);
   await tap(page, names[5]);
   await confirm(page);
   // Urwolf

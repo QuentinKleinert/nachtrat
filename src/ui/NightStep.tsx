@@ -1,10 +1,7 @@
-import { useEffect } from "react";
 import { useDraft } from "./Drafts";
 import { getLegalTargets } from "../laptop/game";
 import { thiefCard } from "../laptop/cards";
-export const AUTO_READ_KEY = "nachtrat.autoRead";
-export const autoRead = () => localStorage.getItem(AUTO_READ_KEY) === "on";
-import { Eye, Info, Hand, Check } from "lucide-react";
+import { Eye } from "lucide-react";
 import type { Action, GameState, Role } from "../game/types";
 import {
   foxInformation,
@@ -15,16 +12,22 @@ import {
 } from "../game/rules";
 import { actorCard, nightNames, roleInfo } from "../content/roles";
 import {
-  atSeat,
+  loveHint,
   needsSignal,
   nightGuide,
   sleepCall,
+  verb,
   wakeCalls,
 } from "../laptop/moderation";
 import { ReadAloud, PrivateLabel } from "./Cues";
 import { Eyebrow, RoleIcon } from "./common";
-import { ConfirmButton, PickButtons, TargetPicker, togglePair } from "./Pick";
-import { speak as say, stopSpeaking } from "./voice";
+import {
+  BackButton,
+  ConfirmButton,
+  PickButtons,
+  TargetPicker,
+  togglePair,
+} from "./Pick";
 import type { ShowPrivate } from "./ModeratorScreen";
 export function NightStepPanel({
   s,
@@ -36,22 +39,8 @@ export function NightStepPanel({
   showPrivate: ShowPrivate;
 }) {
   const step = s.nightStep!;
-  const { item, actors, reason, number, total, next } = nightGuide(s);
-  const [signalled, setSignalled] = useDraft("signalled", false);
-  const [informed, setInformed] = useDraft("informed", []);
-  const [called, setCalled] = useDraft("called", false);
-  const preparing = needsSignal(step) && !signalled;
-  const pairPending = step === "lovers" && !item.phantom && !informed.length;
-  const wake = wakeCalls[step];
-  const automatic = autoRead() && "speechSynthesis" in window;
-  useEffect(() => {
-    if (preparing || called) return;
-    setCalled(true);
-    if (automatic) {
-      stopSpeaking();
-      say(wake);
-    }
-  }, [preparing, called, automatic, wake, setCalled]);
+  const { item, actors, reason, number, total, previous } = nightGuide(s);
+  const signal = needsSignal(step);
   const options =
     step === "seer" ||
     step === "bodyguard" ||
@@ -63,26 +52,48 @@ export function NightStepPanel({
     step === "wildChild"
       ? getLegalTargets(s, step)
       : null;
-  const [target, setTarget] = useDraft(
+  const [chosen, setTarget] = useDraft(
     "target",
     options?.length === 0 ? "none" : "",
   );
-  const [second, setSecond] = useDraft("second", "");
-  const [heal, setHeal] = useDraft("heal", false);
-  const [poison, setPoison] = useDraft("poison", "none");
-  const [infect, setInfect] = useDraft("infect", false);
+  const [other, setSecond] = useDraft("second", "");
+  const [healing, setHeal] = useDraft("heal", false);
+  const [poisoned, setPoison] = useDraft("poison", "none");
+  const [infecting, setInfect] = useDraft("infect", false);
   // Gaukler: erst die Karte, dann bei manchen Karten noch ein Ziel.
-  const [card, setCard] = useDraft("card", "");
+  const [played, setCard] = useDraft("card", "");
+  // Nach „Zurück“ steht die alte Auswahl wieder da. Was durch eine geänderte
+  // frühere Entscheidung nicht mehr geht, zählt als nicht gewählt.
+  const card =
+    played === "none" || s.actorCards.includes(played as Role) ? played : "";
   const aimed = ["seer", "fox", "bodyguard", "raven"].includes(card)
     ? (card as "seer" | "fox" | "bodyguard" | "raven")
     : null;
+  const allowed =
+    options ??
+    (step === "cupid" || step === "piper"
+      ? getLegalTargets(s, step)
+      : aimed
+        ? getLegalTargets(s, aimed, item.actorId!)
+        : null);
+  const still = (id: string) =>
+    !allowed || id === "none" || allowed.some((p) => p.id === id) ? id : "";
+  const target = still(chosen);
+  const second = still(other);
+  const witch = witchInformation(s);
+  const heal = healing && !!witch.wolfTarget;
+  const poison =
+    witch.poisonAvailable &&
+    getLegalTargets(s, "witch").some((p) => p.id === poisoned)
+      ? poisoned
+      : "none";
+  const infect = infecting && !!s.nightDraft.wolfTarget;
   /** Der Flötenspieler wählt zwei, am Ende vielleicht nur noch eine Person. */
   const charms = Math.min(2, uncharmed(s).length);
   const pName = (id: string | null | undefined) =>
     s.players.find((p) => p.id === id)?.name ?? "niemand";
   const names = (ids: string[]) =>
     new Intl.ListFormat("de", { type: "conjunction" }).format(ids.map(pName));
-  const witch = witchInformation(s);
   const emptyWitch =
     step === "witch" && !witch.healAvailable && !witch.poisonAvailable;
   const ready =
@@ -95,7 +106,7 @@ export function NightStepPanel({
     (step === "wolfHound" && !!target) ||
     (step === "actor" && !!card && (!aimed || !!target)) ||
     (step === "piper" && (charms === 1 ? !!target : !!target && !!second)) ||
-    (step === "witch" && !!poison) ||
+    step === "witch" ||
     (step === "thief" && !!target) ||
     (step === "cupid" && !!target && !!second && target !== second) ||
     (options !== null && !!target);
@@ -164,7 +175,7 @@ export function NightStepPanel({
     !!target &&
     target !== "none";
   function summary() {
-    if (item.phantom) return "Wie üblich warten, dann weiter.";
+    if (item.phantom) return "";
     if (options?.length === 0)
       return "Kein gültiges Ziel übrig. Diese Nacht aussetzen.";
     switch (step) {
@@ -175,9 +186,8 @@ export function NightStepPanel({
           ? "Der Dieb bleibt Dieb."
           : `Der Dieb übernimmt ${roleInfo[s.reserveCards[Number(target)]].name}.`;
       case "witch": {
-        if (emptyWitch)
-          return "Beide Tränke verbraucht. Keine Entscheidung nötig.";
-        const healing = !witch.healAvailable
+        if (emptyWitch) return "";
+        const cure = !witch.healAvailable
           ? "verbraucht"
           : heal
             ? "einsetzen"
@@ -187,12 +197,13 @@ export function NightStepPanel({
           : poison === "none"
             ? "behalten"
             : pName(poison);
-        return `Heiltrank: ${healing}. Gifttrank: ${poisoning}.`;
+        return `Heiltrank: ${cure}. Gifttrank: ${poisoning}.`;
       }
       case "lovers":
-        return pairPending
-          ? "Zeige dem Paar zuerst sein Siegziel."
-          : "Beide kennen ihr gemeinsames Ziel.";
+      case "charmed":
+      case "judge":
+      case "sisters":
+        return "";
       case "raven":
         return target === "none"
           ? "Der Rabe markiert niemanden."
@@ -201,10 +212,6 @@ export function NightStepPanel({
         return infect
           ? `Infektionsversuch bei ${pName(s.nightDraft.wolfTarget)}. Der Leibwächter kann ihn verhindern.`
           : "Der Urwolf infiziert diese Nacht nicht.";
-      case "sisters":
-        return actors.length > 1
-          ? "Warte, bis die Schwestern sich erkannt haben."
-          : "Zeige der Schwester, dass sie allein ist.";
       case "wildChild":
         return target === "none"
           ? "Das Wilde Kind wählt kein Vorbild."
@@ -213,10 +220,6 @@ export function NightStepPanel({
         return target === "wolves"
           ? "Der Wolfshund jagt ab sofort mit den Wölfen."
           : "Der Wolfshund bleibt beim Dorf.";
-      case "judge":
-        return "Merke dir das geheime Zeichen.";
-      case "charmed":
-        return "Warte, bis sich alle umgesehen haben.";
       case "piper":
         return `${names([target, second].filter(Boolean))} ${charms === 1 ? "wird" : "werden"} verzaubert.`;
       case "actor":
@@ -227,72 +230,30 @@ export function NightStepPanel({
         return target === "none" ? "Keine Aktion." : `Ziel: ${pName(target)}.`;
     }
   }
-  const progress = (
-    <Eyebrow>
-      Nacht {s.round} · {number} / {total}
-    </Eyebrow>
+  const people = (
+    <div className="actor-chips">
+      {actors.map((p) => (
+        <span key={p.id}>
+          {p.name}
+          {step === "charmed"
+            ? s.nightDraft.piperTargets.includes(p.id)
+              ? " · neu"
+              : ""
+            : s.converted.includes(p.id)
+              ? p.role === "wolfHound"
+                ? " · Wolfshund"
+                : " · verwandelt"
+              : ""}
+        </span>
+      ))}
+    </div>
   );
-  if (preparing)
-    return (
-      <>
-        {progress}
-        <div className="phase-heading">
-          <span className="phase-icon">
-            <Hand size={28} />
-          </span>
-          <h1>Alle Augen bleiben zu.</h1>
-        </div>
-        <section className="action-panel signal-panel">
-          <PrivateLabel />
-          {item.phantom ? (
-            <>
-              <h2>Scheinaufruf</h2>
-              <p>{reason} Geh wie gewohnt herum und tippe niemanden an.</p>
-            </>
-          ) : (
-            <>
-              <h2>
-                {step === "lovers" ? "Beide Verliebten" : "Alle Verzauberten"}{" "}
-                still antippen
-              </h2>
-              <div className="actor-chips">
-                {actors.map((p) => (
-                  <span key={p.id}>
-                    {atSeat(p)}
-                    {step === "charmed" &&
-                    s.nightDraft.piperTargets.includes(p.id)
-                      ? " · neu"
-                      : ""}
-                  </span>
-                ))}
-              </div>
-              <p>
-                Gib jeder angezeigten Person einzeln das vereinbarte Zeichen.
-                Niemand öffnet schon die Augen.
-              </p>
-            </>
-          )}
-          <div className="action-footer">
-            <p>
-              {automatic
-                ? "Nach dem Klick liest die Stimme den Aufruf vor."
-                : "Danach kommt der Satz zum Vorlesen."}
-            </p>
-            <ConfirmButton
-              onClick={() => {
-                setSignalled(true);
-                window.scrollTo(0, 0);
-              }}
-            >
-              {item.phantom ? "Jetzt aufrufen" : "Zeichen gegeben"}
-            </ConfirmButton>
-          </div>
-        </section>
-      </>
-    );
+  const sleep = previous && <p className="cue-sleep">{sleepCall(previous)}</p>;
   return (
     <>
-      {progress}
+      <Eyebrow>
+        Nacht {s.round} · {number} / {total}
+      </Eyebrow>
       <div className="phase-heading">
         <span className="phase-icon">
           <RoleIcon
@@ -309,47 +270,45 @@ export function NightStepPanel({
           />
         </span>
         <h1>
-          {nightNames[step]}{" "}
-          {["werewolf", "lovers", "sisters", "charmed"].includes(step)
-            ? "erwachen"
-            : "erwacht"}
-          .
+          {nightNames[step]} {verb(step, "erwacht", "erwachen")}.
         </h1>
       </div>
-      <ReadAloud
-        speech={wake}
-        label={automatic ? "Automatischer Aufruf" : "Vorlesen"}
-      >
-        {wake}
-      </ReadAloud>
+      {signal ? (
+        // Erst antippen, dann rufen: Die Ansicht steht in dieser Reihenfolge.
+        <>
+          {sleep && <ReadAloud>{sleep}</ReadAloud>}
+          <section className="signal-panel">
+            <PrivateLabel>
+              {item.phantom ? "Nur für dich" : "Jetzt leise antippen"}
+            </PrivateLabel>
+            {item.phantom ? (
+              <p>
+                <strong>Scheinaufruf.</strong> {reason} Geh trotzdem kurz herum,
+                aber tippe niemanden an.
+              </p>
+            ) : (
+              people
+            )}
+          </section>
+          <ReadAloud label="Danach vorlesen">{wakeCalls[step]}</ReadAloud>
+        </>
+      ) : (
+        <ReadAloud>
+          {sleep}
+          {wakeCalls[step]}
+        </ReadAloud>
+      )}
       <section className="action-panel night-task">
-        <div className="actor-line">
-          <PrivateLabel />
-          {item.phantom ? (
-            <h2>Scheinaufruf</h2>
-          ) : (
-            <div className="actor-chips">
-              {actors.map((p) => (
-                <span key={p.id}>
-                  {atSeat(p)}
-                  {step !== "charmed" && s.converted.includes(p.id)
-                    ? p.role === "wolfHound"
-                      ? " · Wolfshund"
-                      : " · verwandelt"
-                    : ""}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+        {!signal && (
+          <div className="actor-line">
+            <PrivateLabel />
+            {item.phantom ? <h2>Scheinaufruf</h2> : people}
+          </div>
+        )}
         {item.phantom ? (
-          <p className="notice">
-            <Info size={18} />
-            <span>
-              <strong>{reason}</strong> Niemanden antippen. Keine Aktion
-              eintragen. Der Aufruf und die Wartezeit bleiben gleich.
-            </span>
-          </p>
+          !signal && (
+            <p>{reason} Trotzdem vorlesen, kurz warten, dann weiter.</p>
+          )
         ) : (
           <>
             {options && (
@@ -370,14 +329,13 @@ export function NightStepPanel({
                 }
               />
             )}
+            {step === "werewolf" && loveHint(s) && (
+              <p className="small muted">{loveHint(s)}</p>
+            )}
             {step === "werewolf" && girl && (
-              <p className="notice">
-                <Info size={18} />
-                <span>
-                  <strong>{atSeat(girl)}</strong> ist das Kleine Mädchen und
-                  darf jetzt blinzeln. Erwischen die Wölfe es, können sie es
-                  statt ihres Opfers nehmen: Dann hier antippen.
-                </span>
+              <p className="small muted">
+                {girl.name} ist das Kleine Mädchen und darf blinzeln. Wird es
+                erwischt, kann das Rudel es stattdessen nehmen.
               </p>
             )}
             {step === "wolfHound" && (
@@ -393,10 +351,9 @@ export function NightStepPanel({
             )}
             {step === "judge" && (
               <p>
-                Lass dir ein <strong>geheimes Zeichen</strong> zeigen und merk
-                es dir, zum Beispiel ein Griff ans Ohr. Macht der Richter es
-                nach einer Abstimmung, tippst du auf „Zweite Abstimmung“. Das
-                geht einmal in der Partie.
+                Lass dir ein geheimes Zeichen zeigen, zum Beispiel einen Griff
+                ans Ohr. Macht der Richter es später nach einer Abstimmung, wird
+                sofort noch einmal abgestimmt.
               </p>
             )}
             {step === "piper" && (
@@ -431,12 +388,6 @@ export function NightStepPanel({
                   </p>
                 )}
               </>
-            )}
-            {step === "charmed" && (
-              <p>
-                Nur die gerade angetippten Personen sehen sich um. Verrate weder
-                Rollen noch den Flötenspieler.
-              </p>
             )}
             {step === "actor" && (
               <>
@@ -537,9 +488,8 @@ export function NightStepPanel({
             )}
             {step === "fox" && (
               <p className="small muted">
-                Der Fuchs erfährt, ob die gewählte Person oder einer ihrer
-                beiden lebenden Sitznachbarn ein Werwolf ist. Bei „Nein“
-                verliert er seine Spürnase.
+                Er erfährt, ob diese Person oder einer der beiden Nachbarn ein
+                Wolf ist. Bei „Nein“ verliert er die Fähigkeit.
               </p>
             )}
             {step === "wildChild" && (
@@ -549,28 +499,24 @@ export function NightStepPanel({
             )}
             {step === "bigBadWolf" && (
               <p className="small muted">
-                Wähle ein anderes Opfer als das Rudel. Das geht nur, solange
-                noch kein Wolf gestorben ist.
+                Ein zweites Opfer, zusätzlich zu dem des Rudels.
               </p>
             )}
             {step === "whiteWolf" && (
               <p className="small muted">
-                Nur ein anderer Wolf ist ein gültiges Ziel. Ein Liebespartner
-                ist geschützt.
+                Er darf heute einen anderen Wolf töten.
               </p>
             )}
             {step === "raven" && (
               <p className="small muted">
-                Die markierte Person wird am Morgen öffentlich genannt und
-                bekommt in der ersten Runde der nächsten Abstimmung zwei
-                zusätzliche Stimmen.
+                Diese Person startet morgen mit zwei Stimmen gegen sich.
               </p>
             )}
             {step === "bodyguard" && (
               <p className="small muted">
-                Schützt nur vor Wölfen. Letzte Nacht:{" "}
-                {pName(s.guardPreviousTarget)}. Aussetzen setzt das Vorziel
-                zurück.
+                Schützt vor den Wölfen.
+                {s.guardPreviousTarget &&
+                  ` ${pName(s.guardPreviousTarget)} war letzte Nacht dran und geht heute nicht.`}
               </p>
             )}
             {step === "cupid" && (
@@ -619,15 +565,10 @@ export function NightStepPanel({
             )}
             {step === "lovers" && (
               <>
-                <p>
-                  Zeige beiden nur die Namen und das gemeinsame Siegziel. Die
-                  Rollen bleiben geheim.
-                </p>
                 <button
                   className="secondary"
                   onClick={() =>
                     showPrivate({
-                      onDismiss: () => setInformed(actors.map((p) => p.id)),
                       title: "Für die Verliebten",
                       lead: "Ihr seid verliebt",
                       big: pair,
@@ -636,71 +577,55 @@ export function NightStepPanel({
                   }
                 >
                   <Eye size={17} />
-                  Paar privat informieren
+                  Dem Paar sein Ziel zeigen
                 </button>
-                {pairPending ? (
-                  <button
-                    className="text-button small"
-                    onClick={() => setInformed(actors.map((p) => p.id))}
-                  >
-                    Paar schon persönlich informiert
-                  </button>
-                ) : (
-                  <span className="informed">
-                    <Check size={16} /> Paar informiert
-                  </span>
-                )}
               </>
             )}
-            {step === "witch" && emptyWitch && (
+            {step === "witch" && !witch.healAvailable && (
               <p>
-                Gib der Hexe kein Wolfsziel bekannt. Warte wie bei einer
-                normalen Entscheidung.
+                {emptyWitch ? "Beide Tränke sind" : "Der Heiltrank ist"}{" "}
+                verbraucht. Stell trotzdem beide Fragen, damit es niemand merkt.
+                Das Opfer zeigst du ihr nicht mehr.
               </p>
             )}
             {step === "witch" && !emptyWitch && (
               <>
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    showPrivate({
-                      title: "Für die Hexe",
-                      ...(witch.healAvailable
-                        ? {
-                            lead: "Die Wölfe greifen an",
-                            big: witch.wolfTarget
-                              ? pName(witch.wolfTarget)
-                              : "Niemanden",
-                          }
-                        : {
-                            lead: "Das Opfer bleibt verborgen",
-                            big: "Heiltrank verbraucht",
-                          }),
-                      text: `Heiltrank: ${witch.healAvailable ? "verfügbar" : "verbraucht"} · Gifttrank: ${witch.poisonAvailable ? "verfügbar" : "verbraucht"}`,
-                    })
-                  }
-                >
-                  <Eye size={17} />
-                  Hexeninformation privat zeigen
-                </button>
-                <label className="toggle-row">
-                  <span>
-                    Heiltrank einsetzen
-                    <small>
-                      {!witch.healAvailable
-                        ? "Bereits verbraucht"
-                        : witch.wolfTarget
-                          ? `Vorgesehenes Wolfsopfer: ${pName(witch.wolfTarget)}`
-                          : "Ohne Wolfsziel nicht verfügbar"}
-                    </small>
-                  </span>
-                  <input
-                    type="checkbox"
-                    disabled={!witch.healAvailable || !witch.wolfTarget}
-                    checked={heal}
-                    onChange={(e) => setHeal(e.target.checked)}
-                  />
-                </label>
+                {witch.healAvailable && (
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      showPrivate({
+                        title: "Für die Hexe",
+                        lead: "Die Wölfe greifen an",
+                        big: witch.wolfTarget
+                          ? pName(witch.wolfTarget)
+                          : "Niemanden",
+                        text: `Heiltrank: verfügbar · Gifttrank: ${witch.poisonAvailable ? "verfügbar" : "verbraucht"}`,
+                      })
+                    }
+                  >
+                    <Eye size={17} />
+                    Der Hexe das Opfer zeigen
+                  </button>
+                )}
+                {witch.healAvailable && (
+                  <label className="toggle-row">
+                    <span>
+                      Heiltrank einsetzen
+                      <small>
+                        {witch.wolfTarget
+                          ? `Opfer der Wölfe: ${pName(witch.wolfTarget)}`
+                          : "Heute gibt es kein Opfer. Frag trotzdem."}
+                      </small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      disabled={!witch.wolfTarget}
+                      checked={heal}
+                      onChange={(e) => setHeal(e.target.checked)}
+                    />
+                  </label>
+                )}
                 {witch.poisonAvailable ? (
                   <TargetPicker
                     label="Gifttrank"
@@ -710,54 +635,31 @@ export function NightStepPanel({
                     noneLabel="Gifttrank behalten"
                   />
                 ) : (
-                  <p>Der Gifttrank ist bereits verbraucht.</p>
-                )}
-                {witch.healAvailable && witch.poisonAvailable && (
-                  <p className="small muted">
-                    Beide Tränke dürfen gleichzeitig eingesetzt werden. Heilung
-                    blockiert nur den Wolfsangriff.
-                  </p>
+                  <p>Der Gifttrank ist verbraucht. Frag trotzdem danach.</p>
                 )}
               </>
             )}
           </>
         )}
         <div className="action-footer">
-          <div className="night-summary">
-            <p className="step-summary" aria-live="polite">
-              {ready
-                ? summary()
-                : step === "cupid" || (step === "piper" && charms === 2)
-                  ? target
-                    ? `${pName(target)} gewählt. Noch einen Namen antippen.`
-                    : "Tippe zwei Namen an."
-                  : step === "wolfHound"
-                    ? "Tippe die gewählte Seite an."
-                    : (step === "actor" && !card) || step === "thief"
-                      ? "Tippe eine Karte an."
-                      : "Tippe einen Namen an."}
-              {step === "bodyguard" && target === "none" && !item.phantom && (
-                <small className="warning">
-                  Der Schutz fällt aus, das Vorziel wird zurückgesetzt.
-                </small>
-              )}
-            </p>
-            {ready && !pairPending && (
-              <ReadAloud
-                label={
-                  automatic
-                    ? "Danach automatisch"
-                    : shows
-                      ? "Nach der Ergebniskarte vorlesen"
-                      : "Zum Abschluss vorlesen"
-                }
-                speech={!automatic && !shows ? sleepCall : undefined}
-              >
-                {sleepCall}
-              </ReadAloud>
-            )}
-          </div>
-          <ConfirmButton disabled={!ready || pairPending} onClick={perform}>
+          <BackButton
+            disabled={!s.undoHistory.length}
+            onClick={() => send({ type: "UNDO" })}
+          />
+          <p className="step-summary" aria-live="polite">
+            {ready
+              ? summary()
+              : step === "cupid" || (step === "piper" && charms === 2)
+                ? target
+                  ? `${pName(target)} gewählt. Noch einen Namen antippen.`
+                  : "Tippe zwei Namen an."
+                : step === "wolfHound"
+                  ? "Tippe die gewählte Seite an."
+                  : (step === "actor" && !card) || step === "thief"
+                    ? "Tippe eine Karte an."
+                    : "Tippe einen Namen an."}
+          </p>
+          <ConfirmButton disabled={!ready} onClick={perform}>
             {shows
               ? "Ergebnis zeigen"
               : item.phantom ||
@@ -767,9 +669,6 @@ export function NightStepPanel({
           </ConfirmButton>
         </div>
       </section>
-      <div className="next-call">
-        <PrivateLabel /> Danach · {next ? nightNames[next] : "Nacht prüfen"}
-      </div>
     </>
   );
 }

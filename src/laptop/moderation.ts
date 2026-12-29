@@ -1,4 +1,5 @@
 import { getNightSchedule, pack, partner, teamOf } from "../game/rules";
+import { nightNames } from "../content/roles";
 import type { GameCore, GameState, NightStep, Player } from "../game/types";
 
 // Öffentliche Sätze hängen nur vom Aufruf ab. Weder Namen noch die Anzahl
@@ -9,7 +10,7 @@ export const wakeCalls: Record<NightStep, string> = {
     "Der Wolfshund erwacht. Daumen hoch für das Dorf, Daumen runter für die Wölfe.",
   cupid: "Amor erwacht und zeigt auf zwei Personen.",
   lovers:
-    "Wer mein Zeichen bekommen hat, öffnet jetzt die Augen und erkennt den anderen.",
+    "Wen ich gerade angetippt habe, der ist verliebt. Öffnet jetzt die Augen und seht euch an.",
   wildChild: "Das Wilde Kind erwacht und wählt sein Vorbild.",
   sisters: "Die Schwestern erwachen und sehen sich um.",
   judge: "Der Stotternde Richter erwacht und zeigt mir sein geheimes Zeichen.",
@@ -21,17 +22,23 @@ export const wakeCalls: Record<NightStep, string> = {
   urwolf: "Der Urwolf erwacht und trifft seine Wahl.",
   bigBadWolf: "Der Große böse Wolf erwacht und trifft seine Wahl.",
   whiteWolf: "Der Weiße Werwolf erwacht und darf einen anderen Wolf reißen.",
-  witch: "Die Hexe erwacht und darf über ihre Tränke entscheiden.",
+  // Jede Nacht dieselben Fragen, auch wenn ein Trank verbraucht ist. Sonst
+  // hören die Wölfe, was die Hexe noch hat.
+  witch:
+    "Die Hexe erwacht. Ich zeige dir das Opfer der Wölfe. Möchtest du es heilen? Möchtest du jemanden vergiften?",
   raven: "Der Rabe erwacht und darf eine Person markieren.",
   piper: "Der Flötenspieler erwacht und trifft seine Wahl.",
   charmed:
     "Alle, die ich gerade angetippt habe, sind verzaubert. Öffnet jetzt die Augen und schaut euch um.",
 };
-export const sleepCall = "Schließt jetzt wieder die Augen.";
+const plural: NightStep[] = ["werewolf", "lovers", "sisters", "charmed"];
+export const verb = (step: NightStep, one: string, many: string) =>
+  plural.includes(step) ? many : one;
+/** Beginnt den nächsten Aufruf: „Die Seherin schließt wieder die Augen.“ */
+export const sleepCall = (step: NightStep) =>
+  `${nightNames[step]} ${verb(step, "schließt", "schließen")} wieder die Augen.`;
 export const needsSignal = (step: NightStep) =>
   step === "lovers" || step === "charmed";
-
-export const atSeat = (p: Player) => `${p.name} (Platz ${p.seat + 1})`;
 
 function phantomReason(s: GameCore, step: NightStep) {
   if (step === "lovers") return "Amor hat kein Paar verbunden.";
@@ -47,8 +54,8 @@ function phantomReason(s: GameCore, step: NightStep) {
   if (!person.alive)
     return step === "charmed"
       ? "Der Flötenspieler ist ausgeschieden. Auch früher Verzauberte bleiben heute still."
-      : `${atSeat(person)} ist ausgeschieden.`;
-  const who = atSeat(person);
+      : `${person.name} ist ausgeschieden.`;
+  const who = person.name;
   switch (step) {
     case "fox":
       return `${who} hat die Spürnase verloren.`;
@@ -97,9 +104,23 @@ export function nightGuide(s: GameCore) {
     actors,
     number: index + 1,
     total: schedule.length,
-    next: schedule[index + 1]?.step,
+    previous: schedule[index - 1]?.step,
     reason: phantom ? phantomReason(s, step) : null,
   };
+}
+
+/** Ein Verliebter jagt mit: Was darf das Rudel mit dem Partner machen? */
+export function loveHint(s: GameCore) {
+  const wolves = pack(s);
+  const wolf = wolves.find((w) => {
+    const other = s.players.find((p) => p.id === partner(s, w.id));
+    return other?.alive && !wolves.includes(other);
+  });
+  if (!wolf) return null;
+  const other = s.players.find((p) => p.id === partner(s, wolf.id))!;
+  return wolves.length > 1
+    ? `${wolf.name} ist in ${other.name} verliebt. Das Rudel darf ${other.name} trotzdem wählen. Dann sterben beide.`
+    : `${other.name} steht nicht zur Wahl: ${wolf.name} ist verliebt und darf dem eigenen Partner nicht schaden.`;
 }
 
 // Bei zwei gleichzeitigen Wechseln bekommt jede Person nur ihre eigene Karte.

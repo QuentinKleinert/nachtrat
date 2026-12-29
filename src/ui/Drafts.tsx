@@ -2,8 +2,6 @@ import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 
 interface Fields {
-  signalled: boolean;
-  called: boolean;
   informed: string[];
   target: string;
   second: string;
@@ -27,17 +25,32 @@ const Context = createContext<{
 export function DraftProvider({
   children,
   step,
+  night,
+  slot,
 }: {
   children: ReactNode;
   step: string;
+  /** Laufende Nacht: Beim Wechsel wird alles Gemerkte vergessen. */
+  night: string;
+  /** Nachtschritt, dessen Auswahl nach „Zurück“ wieder dastehen soll. */
+  slot: string;
 }) {
-  const [draft, setDraft] = useState<{ step: string; values: Draft }>({
-    step,
-    values: {},
-  });
-  if (draft.step !== step) setDraft({ step, values: {} });
+  const [draft, setDraft] = useState<{
+    step: string;
+    night: string;
+    slot: string;
+    values: Draft;
+    kept: Record<string, Draft>;
+  }>({ step, night, slot, values: {}, kept: {} });
+  if (draft.step !== step) {
+    const kept =
+      draft.night === night
+        ? { ...draft.kept, [draft.slot]: draft.values }
+        : {};
+    setDraft({ step, night, slot, kept, values: (slot && kept[slot]) || {} });
+  }
   const update = (patch: Draft) =>
-    setDraft((old) => ({ step, values: { ...old.values, ...patch } }));
+    setDraft((old) => ({ ...old, values: { ...old.values, ...patch } }));
   return (
     <Context.Provider value={{ values: draft.values, update }}>
       {children}

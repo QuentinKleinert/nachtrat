@@ -73,40 +73,17 @@ async function closePrivate(page: Page, pin = false) {
     await expect(button(page, "Ich bin der Moderator")).toBeVisible();
   } else await expect(page.locator(".roster")).toBeVisible();
 }
-test("Hexe behält Trankauswahl hinter der PIN-Sperre, kein doppelter Aufruf", async ({
-  page,
-}) => {
+test("Hexe behält Trankauswahl hinter der PIN-Sperre", async ({ page }) => {
   const s = game(["witch", "raven"]);
   s.phase = "night";
   s.nightStep = "witch";
   s.config.moderatorPin = "4711";
   s.nightDraft.wolfTarget = s.players[1].id;
-  await page.addInitScript(() => {
-    localStorage.setItem("nachtrat.autoRead", "on");
-    const calls: string[] = [];
-    Object.defineProperty(window, "speechSynthesis", {
-      value: {
-        speak: (u: { text: string }) => {
-          calls.push(u.text);
-          document.documentElement.dataset.spoken = String(calls.length);
-        },
-        getVoices: () => [],
-        cancel: () => {},
-      },
-      configurable: true,
-    });
-    Object.defineProperty(window, "SpeechSynthesisUtterance", {
-      value: class {
-        constructor(public text: string) {}
-      },
-      configurable: true,
-    });
-  });
   await open(page, s);
   const heal = page.getByLabel(/Heiltrank einsetzen/);
   await heal.check();
   await button(page, "Anna").click();
-  await button(page, "Hexeninformation privat zeigen").click();
+  await button(page, "Der Hexe das Opfer zeigen").click();
   await expect(page.locator(".roster")).toHaveCount(0);
   await expect(page.locator(".private-big")).toHaveText("Ben");
   await closePrivate(page, true);
@@ -118,18 +95,11 @@ test("Hexe behält Trankauswahl hinter der PIN-Sperre, kein doppelter Aufruf", a
   await page.getByLabel("Moderator-PIN").press("Enter");
   await expect(heal).toBeChecked();
   await expect(button(page, "Anna")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("html")).toHaveAttribute("data-spoken", "1");
   await confirm(page);
   expect((await stored(page)).nightDraft).toMatchObject({
     heal: true,
     poisonTarget: s.players[0].id,
   });
-  await expect(page.locator("html")).toHaveAttribute("data-spoken", "2");
-  await expect(page.locator(".closing-cue")).toContainText(
-    "Schließt jetzt wieder die Augen.",
-  );
-  await button(page, "Alle Augen zu · Weiter").click();
-  await expect(page.locator("html")).toHaveAttribute("data-spoken", "3");
   await expect(page.locator(".pick-option[aria-pressed=true]")).toHaveCount(0);
 });
 test("Doppelte Stimme lässt sich enthalten, öffentliche Ansicht behält den Wahlentwurf", async ({
@@ -431,7 +401,7 @@ test("Scheinaufruf nennt ausgeschiedene Seherin ausschließlich privat", async (
   const wake = page.locator(".night-main > .read-aloud .cue-text");
   const text = await wake.innerText();
   await expect(page.locator(".night-task")).toContainText(
-    seer.name + " (Platz " + (seer.seat + 1) + ") ist ausgeschieden.",
+    seer.name + " ist ausgeschieden.",
   );
   await expect(page.locator(".acting,.pick-option")).toHaveCount(0);
   await button(page, "Öffentliche Ansicht").click();
@@ -440,59 +410,31 @@ test("Scheinaufruf nennt ausgeschiedene Seherin ausschließlich privat", async (
   await expect(page.locator(".public-main")).not.toContainText("Scheinaufruf");
 });
 
-test("Stilles Zeichen vor dem Aufruf, dann Paarziel und automatische Schließpause", async ({
+test("Verliebte: erst antippen, dann rufen, das Paarziel ist freiwillig", async ({
   page,
 }) => {
   const s = game(["cupid"]);
   s.phase = "night";
   s.nightStep = "lovers";
   s.lovers = [s.players[2].id, s.players[6].id];
-  await page.addInitScript(() => {
-    localStorage.setItem("nachtrat.autoRead", "on");
-    const calls: string[] = [];
-    Object.defineProperty(window, "speechSynthesis", {
-      value: {
-        speak: (u: SpeechSynthesisUtterance) => {
-          calls.push(u.text);
-          document.documentElement.dataset.calls = JSON.stringify(calls);
-          setTimeout(
-            () => u.onend?.call(u, new Event("end") as SpeechSynthesisEvent),
-            80,
-          );
-        },
-        cancel: () => {},
-        getVoices: () => [],
-      },
-    });
-  });
-  const calls = () =>
-    page.evaluate(
-      () =>
-        JSON.parse(document.documentElement.dataset.calls ?? "[]") as string[],
-    );
   await open(page, s);
-  await expect(page.locator(".signal-panel")).toBeVisible();
-  expect(await calls()).toEqual([]);
-  await button(page, "Öffentliche Ansicht").click();
-  await expect(page.locator(".public-main")).not.toContainText("öffnet");
-  await button(page, "Zum Moderator").click();
-  await button(page, "Ich bin der Moderator").click();
-  await button(page, "Zeichen gegeben").click();
-  await expect(page.locator(".confirm-step")).toBeDisabled();
-  await button(page, "Paar privat informieren").click();
+  // Reihenfolge auf dem Bildschirm: Amor schläft ein, antippen, Aufruf.
+  await expect(
+    page.locator(".night-main > .read-aloud, .night-main > .signal-panel"),
+  ).toHaveText([
+    /Amor schließt wieder die Augen\.$/,
+    /Jetzt leise antippen\s*Clara\s*Greta$/,
+    /Öffnet jetzt die Augen/,
+  ]);
+  await expect(page.locator(".confirm-step")).toBeEnabled();
+  await button(page, "Dem Paar sein Ziel zeigen").click();
   await expect(page.locator(".private-big")).toHaveText("Clara & Greta");
   await closePrivate(page);
-  expect(await calls()).toHaveLength(1);
   await confirm(page);
-  await expect(page.locator(".closing-cue")).toBeVisible();
-  expect(await calls()).toHaveLength(2);
-  await expect(page.locator(".night-main .actor-line")).toBeVisible();
-  const spoken = await calls();
-  expect(spoken).toHaveLength(3);
-  expect(spoken[0]).toContain("Zeichen");
-  expect(spoken[1]).toContain("Schließt");
-  expect(spoken[2]).toContain("Wölfe");
-  expect(spoken.join(" ")).not.toMatch(/Clara|Greta|Platz|Paarziel/);
+  await expect(page.locator(".read-aloud")).toContainText(
+    "Die Verliebten schließen wieder die Augen.",
+  );
+  await expect(page.locator(".read-aloud")).toContainText("Die Wölfe erwachen");
 });
 
 test("Flötenspieler mit einem Ziel, keine vorzeitige Gruppenansage", async ({
@@ -512,9 +454,7 @@ test("Flötenspieler mit einem Ziel, keine vorzeitige Gruppenansage", async ({
     rest.length + 1,
   );
   await expect(page.locator(".signal-panel .actor-chips")).toContainText("neu");
-  await expect(page.locator(".read-aloud")).toHaveCount(0);
-  await button(page, "Zeichen gegeben").click();
-  await expect(page.locator(".night-main > .read-aloud")).toContainText(
+  await expect(page.locator(".night-main > .read-aloud").last()).toContainText(
     "verzaubert",
   );
   await confirm(page);
@@ -530,8 +470,8 @@ test("Ohne Tränke gibt es keine falsche Auswahl und kein sichtbares Wolfsopfer"
   s.nightDraft.wolfTarget = s.players[0].id;
   s.potions = { heal: false, poison: false };
   await open(page, s);
-  await expect(page.locator(".step-summary")).toContainText(
-    "Beide Tränke verbraucht",
+  await expect(page.locator(".night-task")).toContainText(
+    "Beide Tränke sind verbraucht. Stell trotzdem beide Fragen",
   );
   await expect(page.locator(".night-task")).not.toContainText("behalten");
   await expect(
@@ -649,8 +589,7 @@ test("18 Plätze bei geringer Höhe, kein Ziel und kein Knopf unter der Fußleis
   s.nightStep = "lovers";
   s.lovers = [s.players[0].id, s.players[17].id];
   await open(page, s);
-  await button(page, "Zeichen gegeben").click();
-  await expect(button(page, "Paar privat informieren")).toBeInViewport({
+  await expect(button(page, "Dem Paar sein Ziel zeigen")).toBeInViewport({
     ratio: 1,
   });
   await assertTargets();
@@ -682,35 +621,132 @@ test("Richterzeichen vor dem Einschlafen, kein geheimer Name auf der öffentlich
   });
 });
 
-test("Seherin liest erst die private Karte, dann schließt die Stimme die Nachtaktion ab", async ({
+test("Die Hexe wird immer gleich aufgerufen, egal was sie noch hat", async ({
   page,
 }) => {
-  const s = game(["seer"]);
+  const texts = new Set<string>();
+  for (const [heal, poison, alive] of [
+    [true, true, true],
+    [false, true, true],
+    [true, false, true],
+    [false, false, true],
+    [true, true, false],
+  ]) {
+    const s = game(["witch"]);
+    const witch = s.players.find((p) => p.role === "witch")!;
+    const victim = s.players.find((p) => p.role === "villager")!;
+    s.phase = "night";
+    s.nightStep = "witch";
+    s.potions = { heal, poison };
+    s.nightDraft.wolfTarget = victim.id;
+    if (!alive) {
+      witch.alive = false;
+      witch.deathRecord = { causes: ["day_vote"], phaseId: "1-day" };
+    }
+    await open(page, s);
+    texts.add(await page.locator(".night-main > .read-aloud").innerText());
+    // Ohne Heiltrank erfährt auch der Moderatorbereich kein Opfer.
+    const task = page.locator(".night-task");
+    if (heal && alive) await expect(task).toContainText("Opfer der Wölfe: ");
+    else await expect(task).not.toContainText("Opfer der Wölfe: ");
+    await expect(button(page, "Der Hexe das Opfer zeigen")).toHaveCount(
+      heal && alive ? 1 : 0,
+    );
+  }
+  expect([...texts]).toHaveLength(1);
+  expect([...texts][0]).toMatch(/heilen\?.*vergiften\?/s);
+});
+
+test("Zurück in der Nacht: Auswahl bleibt, Heilung gilt nie für ein anderes Opfer", async ({
+  page,
+}) => {
+  const s = game(["seer", "witch"]);
+  const [a, b] = s.players.filter((p) => p.role === "villager");
+  s.phase = "nightIntro";
+  s.round = 1;
+  await open(page, s);
+  await button(page, "Nacht 2 beginnen").click();
+  await button(page, a.name).click();
+  await button(page, "Ergebnis zeigen").click();
+  await closePrivate(page);
+  await expect(page.locator(".read-aloud")).toContainText(
+    "Die Seherin schließt wieder die Augen.",
+  );
+  await button(page, a.name).click();
+  await confirm(page);
+  await page.getByLabel(/Heiltrank einsetzen/).check();
+  await confirm(page);
+  await expect(page.locator("h1")).toHaveText("Bevor das Dorf erwacht.");
+  // Ein Doppelklick geht nur einen Schritt zurück.
+  await button(page, "Zurück").dblclick();
+  await expect(page.locator("h1")).toHaveText("Die Hexe erwacht.");
+  await expect(page.getByLabel(/Heiltrank einsetzen/)).toBeChecked();
+  await button(page, "Zurück").click();
+  await expect(page.locator("h1")).toHaveText("Die Wölfe erwachen.");
+  await expect(button(page, a.name)).toHaveAttribute("aria-pressed", "true");
+  await button(page, b.name).click();
+  await confirm(page);
+  // Neues Opfer: Die Heilung für das alte darf nicht stehen bleiben.
+  await expect(page.locator(".night-task")).toContainText(
+    "Opfer der Wölfe: " + b.name,
+  );
+  await expect(page.getByLabel(/Heiltrank einsetzen/)).not.toBeChecked();
+  await confirm(page);
+  expect((await stored(page)).nightDraft).toMatchObject({
+    wolfTarget: b.id,
+    heal: false,
+  });
+  // Bis ganz an den Anfang und wieder vor.
+  for (const title of [
+    "Die Hexe erwacht.",
+    "Die Wölfe erwachen.",
+    "Die Seherin erwacht.",
+    "Die Nacht beginnt.",
+  ]) {
+    await button(page, "Zurück").click();
+    await expect(page.locator("h1")).toHaveText(title);
+  }
+  expect((await stored(page)).round).toBe(1);
+  await expect(button(page, "Nacht 2 beginnen")).toBeVisible();
+});
+
+test("Das Rudel darf den Partner eines verliebten Wolfs wählen, der einzige Wolf nicht", async ({
+  page,
+}) => {
+  const s = game(["cupid"]);
+  const [wolf, second] = s.players.filter((p) => p.role === "werewolf");
+  const lover = s.players.find((p) => p.role === "villager")!;
+  s.phase = "night";
+  s.round = 2;
+  s.nightStep = "werewolf";
+  s.lovers = [wolf.id, lover.id];
+  await open(page, s);
+  await expect(page.locator(".night-task")).toContainText(
+    "Dann sterben beide.",
+  );
+  await button(page, lover.name).click();
+  await confirm(page);
+  await confirm(page);
+  await expect(page.locator(".read-aloud")).toContainText(lover.name);
+  await expect(page.locator(".read-aloud")).toContainText(wolf.name);
+  second.alive = false;
+  second.deathRecord = { causes: ["day_vote"], phaseId: "1-day" };
+  await open(page, s);
+  await expect(button(page, lover.name)).toHaveCount(0);
+  await expect(page.locator(".night-task")).toContainText(
+    "steht nicht zur Wahl",
+  );
+});
+
+test("Keine Platznummern und keine Vorlesestimme mehr", async ({ page }) => {
+  const s = game(["seer", "judge"]);
   s.phase = "night";
   s.nightStep = "seer";
-  await page.addInitScript(() => {
-    localStorage.setItem("nachtrat.autoRead", "on");
-    Object.defineProperty(window, "speechSynthesis", {
-      value: {
-        speak: (u: SpeechSynthesisUtterance) => {
-          document.documentElement.dataset.lastCall = u.text;
-        },
-        cancel: () => {},
-        getVoices: () => [],
-      },
-    });
-  });
-  const html = page.locator("html");
   await open(page, s);
-  await page.locator(".pick-option").first().click();
-  await confirm(page);
-  await expect(page.locator(".private-big")).toBeVisible();
-  await expect(html).toHaveAttribute("data-last-call", /Die Seherin erwacht/);
-  await closePrivateWithPause();
-  async function closePrivateWithPause() {
-    await button(page, "Verbergen & zum Moderator").click();
-    await expect(html).toHaveAttribute("data-last-call", /Schließt jetzt/);
-    await button(page, "Alle Augen zu · Weiter").click();
-    await expect(html).toHaveAttribute("data-last-call", /Die Wölfe erwachen/);
-  }
+  expect(await page.locator(".game-shell").innerText()).not.toMatch(/Platz/);
+  await expect(page.getByRole("button", { name: /Ton|vorlesen/i })).toHaveCount(
+    0,
+  );
+  await button(page, "Moderator-Menü").click();
+  await expect(page.getByRole("dialog")).not.toContainText(/vorlesen|Stimme/i);
 });

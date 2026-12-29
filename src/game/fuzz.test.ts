@@ -17,13 +17,17 @@ const pick = <T>(rng: Rng, xs: T[]): T | undefined => xs[rng(xs.length || 1)];
 
 function randomConfig(rng: Rng): Config {
   for (;;) {
-    const n = 5 + rng(14);
+    // Paarsiege sind selten: Jede sechste Partie ist eine kleine Runde mit Amor.
+    const couple = rng(6) === 0;
+    const n = couple ? 5 + rng(3) : 5 + rng(14);
     const share = 10 + rng(35);
     const c: Config = {
       ...defaultConfig(n),
       names: Array.from({ length: n }, (_, i) => `P${i + 1}`),
       wolfCount: 1 + rng(Math.floor((n - 1) / 2)),
-      specialRoles: specials.filter(() => rng(100) < share),
+      specialRoles: couple
+        ? ["cupid", ...(rng(2) ? (["seer"] as const) : [])]
+        : specials.filter(() => rng(100) < share),
       omitOneSpecial: rng(2) === 0,
       seerMode: (["exact", "alignment", "binary"] as const)[rng(3)],
       cupidMode: rng(2) ? "mixed" : "linked",

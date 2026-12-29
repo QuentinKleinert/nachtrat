@@ -17,8 +17,6 @@ import {
   Plus,
   Square,
   Heart,
-  VolumeX,
-  Volume2,
   ShieldCheck,
   Minus,
   Info,
@@ -38,7 +36,7 @@ import {
 } from "../game/rules";
 import { getLegalTargets, victoryTitles } from "../laptop/game";
 import {
-  atSeat,
+  sleepCall,
   deathGroups,
   nightGuide,
   privateNotices,
@@ -48,12 +46,11 @@ import { useDraft } from "./Drafts";
 import { canJudge } from "../game/reducer";
 import { roleInfo, nightNames, seerModes } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
-import { AUTO_READ_KEY, autoRead, NightStepPanel } from "./NightStep";
-import { ConfirmButton, TargetPicker } from "./Pick";
+import { NightStepPanel } from "./NightStep";
+import { BackButton, ConfirmButton, TargetPicker } from "./Pick";
 import type { PrivateMessage } from "./PrivateScreen";
 import { TimerDisplay } from "./PublicScreen";
 import { downloadFile } from "../storage/store";
-import { VoicePicker } from "./voice";
 export type ShowPrivate = (message: PrivateMessage) => void;
 export function ModeratorScreen({
   s,
@@ -80,7 +77,6 @@ export function ModeratorScreen({
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
   const [abort, setAbort] = useState(false);
-  const [readAloud, setReadAloud] = useState(autoRead);
   const name = (id: string | null) =>
     s.players.find((p) => p.id === id)?.name ?? "Niemand";
   const ask = (title: string, text: string, action: Action) =>
@@ -162,7 +158,6 @@ export function ModeratorScreen({
                 className={`roster-person ${p.alive ? "" : "dead"} ${active.includes(p.id) ? "acting" : ""}`}
                 key={p.id}
               >
-                <small className="seat-marker">{p.seat + 1}</small>
                 <span className={`avatar ${isWolf(s, p) ? "wolf" : ""}`}>
                   <RoleIcon role={p.role} size={19} />
                 </span>
@@ -238,32 +233,19 @@ export function ModeratorScreen({
                     : "Die Nacht beginnt."}
                 </h1>
               </div>
-              {s.round === 0 && (
-                <p className="intro-guide">
-                  <PrivateLabel /> Vereinbart vorab ein stilles Zeichen, etwa
-                  ein Antippen an der Schulter. Lies nur die blau markierten
-                  Sätze vor. Drehe das Gerät vor dem Schließen jeder Einzelkarte
-                  wieder zu dir.
-                </p>
-              )}
               {canJudge(s) && (
                 <div className="notice judge-offer">
                   <Gavel size={20} />
                   <div>
-                    <PrivateLabel />
                     <strong>
-                      {" "}
                       Hat{" "}
-                      {atSeat(
-                        s.players.find((p) => p.alive && p.role === "judge")!,
-                      )}{" "}
+                      {
+                        s.players.find((p) => p.alive && p.role === "judge")!
+                          .name
+                      }{" "}
                       das Richterzeichen gegeben?
                     </strong>
-                    <p>
-                      Prüfe das Zeichen, solange alle wach sind. Bei einem
-                      Zeichen sofort noch einmal abstimmen. Sonst die Nacht
-                      einleiten.
-                    </p>
+                    <p>Dann stimmt das Dorf sofort noch einmal ab.</p>
                     <button
                       className="secondary"
                       onClick={() => send({ type: "SECOND_VOTE" })}
@@ -290,11 +272,13 @@ export function ModeratorScreen({
                 Das Dorf schläft ein. Alle schließen die Augen.
               </ReadAloud>
               <section className="action-panel intro-task">
-                <PrivateLabel />
-                <p>
-                  Rufe auch ausgeschiedene Rollen auf. Warte bei Scheinaufrufen
-                  genauso lange wie sonst.
-                </p>
+                {s.round === 0 && (
+                  <p>
+                    <PrivateLabel /> Lies nur die blauen Texte vor. Rufe jede
+                    Rolle auf, auch wenn sie schon ausgeschieden ist: So merkt
+                    niemand, wer fehlt.
+                  </p>
+                )}
                 <details>
                   <summary>Hausregeln nachsehen</summary>
                   <div className="chips">
@@ -328,9 +312,7 @@ export function ModeratorScreen({
                   </div>
                 </details>
                 <div className="action-footer">
-                  <p className="small muted">
-                    Erst weiter, wenn alle Augen geschlossen sind.
-                  </p>
+                  <span />
                   <button
                     className="primary"
                     onClick={() => send({ type: "BEGIN_NIGHT" })}
@@ -346,10 +328,9 @@ export function ModeratorScreen({
             <>
               <Eyebrow>Nacht {s.round} · Private Prüfung</Eyebrow>
               <h1>Bevor das Dorf erwacht.</h1>
-              <p className="lead">
-                Prüfe die gesammelten Entscheidungen. Noch ist niemand
-                ausgeschieden.
-              </p>
+              <ReadAloud>
+                {sleepCall(getNightSchedule(s).at(-1)!.step)}
+              </ReadAloud>
               <section className="action-panel">
                 <div className="review-grid">
                   <div>
@@ -445,14 +426,20 @@ export function ModeratorScreen({
                       verliert dabei sein Extraleben.
                     </p>
                   )}
-                <p className="small muted">
-                  Für eine Korrektur mit „Rückgängig“ bis zum betreffenden
-                  Schritt zurückgehen. Spätere Entscheidungen werden dabei
-                  vollständig verworfen.
-                </p>
-                <ConfirmButton onClick={() => send({ type: "CONFIRM_NIGHT" })}>
-                  Morgen auswerten
-                </ConfirmButton>
+                <div className="action-footer">
+                  <BackButton
+                    disabled={!s.undoHistory.length}
+                    onClick={() => send({ type: "UNDO" })}
+                  />
+                  <p className="step-summary">
+                    Stimmt alles? Noch ist niemand gestorben.
+                  </p>
+                  <ConfirmButton
+                    onClick={() => send({ type: "CONFIRM_NIGHT" })}
+                  >
+                    Morgen auswerten
+                  </ConfirmButton>
+                </div>
               </section>
             </>
           )}
@@ -589,7 +576,7 @@ export function ModeratorScreen({
             <ChoicePanel
               title="Das Amt wird weitergegeben."
               eyebrow="Bürgermeister-Nachfolge"
-              description={`${atSeat(s.players.find((p) => p.id === s.deadMayorId)!)} gibt das Amt ab. Auch nach dem Ausscheiden ist diese letzte Entscheidung erlaubt.`}
+              description={`${name(s.deadMayorId)} darf das Amt noch weitergeben, auch nach dem Ausscheiden.`}
               call={`${name(s.deadMayorId)}, wer übernimmt dein Amt? Du darfst auch verzichten.`}
               players={getLegalTargets(s, "successor")}
               noneLabel="Amt vakant lassen"
@@ -620,10 +607,10 @@ export function ModeratorScreen({
             ),
           )}
           <div className="rail-note">
-            <LockKeyhole size={18} />
             <p>
-              Nur die blauen Vorlesetexte sind für das Dorf. Namen im privaten
-              Bereich bleiben geheim.
+              Blau liest du laut vor.
+              <br />
+              Alles andere ist nur für dich.
             </p>
           </div>
         </aside>
@@ -632,20 +619,23 @@ export function ModeratorScreen({
         <span>
           {phaseLabel} · Runde {s.round || 1}
         </span>
-        <button
-          className="text-button"
-          disabled={!s.undoHistory.length}
-          onClick={() =>
-            ask(
-              "Letzte Entscheidung rückgängig?",
-              "Der vorherige Zustand wird vollständig wiederhergestellt. Die Anzeige wird korrigiert; bereits erfahrene Informationen bleiben bekannt.",
-              { type: "UNDO" },
-            )
-          }
-        >
-          <Undo2 size={16} />
-          Rückgängig
-        </button>
+        {/* Nachts steht „Zurück“ direkt neben „Bestätigen“. */}
+        {s.phase !== "night" && s.phase !== "nightReview" && (
+          <button
+            className="text-button"
+            disabled={!s.undoHistory.length}
+            onClick={() =>
+              ask(
+                "Letzte Entscheidung rückgängig?",
+                "Der vorherige Zustand wird vollständig wiederhergestellt. Die Anzeige wird korrigiert; bereits erfahrene Informationen bleiben bekannt.",
+                { type: "UNDO" },
+              )
+            }
+          >
+            <Undo2 size={16} />
+            Rückgängig
+          </button>
+        )}
       </footer>
       {confirm && (
         <Dialog title={confirm.title} onClose={() => setConfirm(null)}>
@@ -709,25 +699,6 @@ export function ModeratorScreen({
             >
               <Flag size={18} />
               Partie manuell abbrechen
-            </button>
-            <button
-              aria-pressed={readAloud}
-              onClick={() => {
-                localStorage.setItem(AUTO_READ_KEY, readAloud ? "off" : "on");
-                setReadAloud(!readAloud);
-              }}
-            >
-              <Volume2 size={18} />
-              Nachtaufrufe automatisch vorlesen: {readAloud ? "an" : "aus"}
-            </button>
-            <VoicePicker />
-            <button
-              onClick={() => {
-                if ("speechSynthesis" in window) speechSynthesis.cancel();
-              }}
-            >
-              <VolumeX size={18} />
-              Vorleseton stoppen
             </button>
             <button
               className="danger-text"
@@ -879,7 +850,7 @@ function ResolutionPanel({
               return (
                 <div key={person.id} className="notice-recipient">
                   <p>
-                    {atSeat(person)}{" "}
+                    {person.name}{" "}
                     {wolf
                       ? "gehört ab jetzt heimlich zum Rudel."
                       : "erfährt das aktuelle Paarziel."}
@@ -940,8 +911,7 @@ function ResolutionPanel({
                   {morning && <MorningNews s={s} />}
                 </ReadAloud>
                 <p className="small muted">
-                  Keine Todesursachen, verbrauchten Tränke oder Beziehungen
-                  ansagen.
+                  Verrate nicht, woran jemand gestorben ist.
                 </p>
                 <div className="button-row">
                   <button className="secondary" onClick={onPublic}>
@@ -1035,8 +1005,8 @@ function MorningNews({ s }: { s: GameState }) {
     <div className="morning-news">
       {s.bearGrowl && (
         <p>
-          <PawPrint size={18} /> Beim Erwachen hat der Bär gebrummt. Zu diesem
-          Zeitpunkt saß ein Werwolf neben dem Bärenführer.
+          <PawPrint size={18} /> Der Bär hat gebrummt: Neben dem Bärenführer saß
+          heute Morgen ein Werwolf.
         </p>
       )}
       {raven && (
@@ -1059,9 +1029,9 @@ function HunterChoice({
   const hunter = s.players.find((p) => p.id === id)!;
   return (
     <ChoicePanel
-      title={`${atSeat(hunter)} entscheidet.`}
+      title={`${hunter.name} entscheidet.`}
       call={`${hunter.name}, auf wen möchtest du schießen? Du darfst auch verzichten.`}
-      description={`${hunter.role === "actor" ? "Der Gaukler spielt heute den Jäger. Er" : "Der Jäger"} darf nach dem Ausscheiden einmal auf eine lebende Person schießen. Warte auf die Wahl oder den Verzicht.`}
+      description={`${hunter.role === "actor" ? "Der Gaukler spielt heute den Jäger. Er" : "Der Jäger"} darf auch nach dem Ausscheiden noch einmal schießen.`}
       players={getLegalTargets(s, "hunter", id)}
       noneLabel="Auf den Schuss verzichten"
       onSubmit={(target) => send({ type: "HUNTER", target })}
@@ -1091,7 +1061,6 @@ function ChoicePanel({
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
       <h2>{title}</h2>
       <ReadAloud>{call}</ReadAloud>
-      <PrivateLabel />
       <p>{description}</p>
       <TargetPicker
         players={players}
@@ -1212,7 +1181,6 @@ function VotePanel({
           ? " In dieser einzigen Stichwahl sind nur die führenden Kandidaten wählbar."
           : ""}
       </ReadAloud>
-      <PrivateLabel />
       <div className="segmented" role="group" aria-label="Stimmen erfassen">
         <button
           aria-pressed={mode === "count"}
@@ -1228,8 +1196,8 @@ function VotePanel({
         !mayor &&
         s.lovers?.every((id) => eligible.some((p) => p.id === id)) && (
           <p className="notice">
-            <Info size={17} /> Nur bei „Einzeln erfassen“ kann die App Stimmen
-            gegen den eigenen Partner ausschließen.
+            <Info size={17} /> {s.lovers.map(name).join(" und ")} sind verliebt
+            und dürfen nicht gegeneinander stimmen.
           </p>
         )}
       {(raven || double || s.idiotRevealed) && (
@@ -1302,12 +1270,7 @@ function VotePanel({
           <div className="vote-grid">
             {eligible.map((p) => (
               <label className="vote-row" key={p.id}>
-                <span>
-                  <span className="seat">
-                    {String(p.seat + 1).padStart(2, "0")}
-                  </span>
-                  {p.name}
-                </span>
+                <span>{p.name}</span>
                 <select
                   aria-label={`Stimme von ${p.name}`}
                   value={ballots[p.id] ?? ""}

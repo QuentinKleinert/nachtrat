@@ -20,9 +20,7 @@ import type { Action, Config, GameState } from "./game/types";
 import { createGame } from "./game/reducer";
 import { applyAction, toPublicView } from "./laptop/game";
 import { DraftProvider, useDraft } from "./ui/Drafts";
-import { autoRead } from "./ui/NightStep";
-import { needsSignal, privateNotices } from "./laptop/moderation";
-import { ClosingCue } from "./ui/Cues";
+import { privateNotices } from "./laptop/moderation";
 import { useClickGuard } from "./ui/Pick";
 import {
   readGame,
@@ -38,7 +36,7 @@ import { ModeratorScreen, ResultScreen } from "./ui/ModeratorScreen";
 import type { ShowPrivate } from "./ui/ModeratorScreen";
 import { PublicScreen } from "./ui/PublicScreen";
 import { PrivateScreen } from "./ui/PrivateScreen";
-import { keepScreenOn, stopSpeaking } from "./ui/voice";
+import { keepScreenOn } from "./ui/screen";
 import { roleCard } from "./laptop/cards";
 
 function TableView({
@@ -49,11 +47,9 @@ function TableView({
   onReturn: () => void;
 }) {
   const [informed] = useDraft("informed", []);
-  const [signalled] = useDraft("signalled", false);
   const waiting =
-    (game.phase === "night" && needsSignal(game.nightStep!) && !signalled) ||
-    (game.phase === "resolution" &&
-      privateNotices(game).some(({ person }) => !informed.includes(person.id)));
+    game.phase === "resolution" &&
+    privateNotices(game).some(({ person }) => !informed.includes(person.id));
   return (
     <PublicScreen
       view={toPublicView(game)}
@@ -81,8 +77,6 @@ export default function App() {
   const [rawError, setRawError] = useState(loaded.error ? loaded.raw : null);
   const [unlocked, setUnlocked] = useState(false);
   const [publicMode, setPublicMode] = useState(false);
-  const [closing, setClosing] = useState<GameState | null>(null);
-  const finishClosing = useCallback(() => setClosing(null), []);
   const [pin, setPin] = useState("");
   const [privateCard, setPrivateCard] = useState<
     Parameters<ShowPrivate>[0] | null
@@ -163,7 +157,6 @@ export default function App() {
       setPrivateCard(null);
       setUnlocked(false);
       setPin("");
-      if ("speechSynthesis" in window) speechSynthesis.cancel();
     };
     window.addEventListener("blur", hide);
     window.addEventListener("popstate", hide);
@@ -206,22 +199,10 @@ export default function App() {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [privateCard, hidePrivate]);
-  useEffect(() => {
-    if (
-      !ownsLock ||
-      !unlocked ||
-      publicMode ||
-      privateCard ||
-      screen !== "game"
-    )
-      stopSpeaking();
-  }, [ownsLock, unlocked, publicMode, privateCard, screen]);
-
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [
     screen,
-    closing,
     privateCard,
     publicMode,
     unlocked,
@@ -246,10 +227,6 @@ export default function App() {
         if (game?.revision !== old.revision) return false;
         const next = applyAction(old, a);
         saveGame(next, old);
-        if (a.type === "NIGHT_ACTION") {
-          stopSpeaking();
-          if (autoRead() && "speechSynthesis" in window) setClosing(next);
-        } else setClosing(null);
         current.current = next;
         setGame(next);
         setError(null);
@@ -404,7 +381,6 @@ export default function App() {
           </main>
         </div>
       );
-    else if (closing === game) content = <ClosingCue onDone={finishClosing} />;
     else if (game.phase === "gameOver")
       content = (
         <ResultScreen
@@ -567,6 +543,18 @@ export default function App() {
     <>
       <DraftProvider
         step={[screen, ownsLock, game?.gameId, game?.revision].join("/")}
+        night={`${game?.gameId}/${game?.round}`}
+        slot={
+          screen === "game" && game?.phase === "night"
+            ? // Hexe und Urwolf entscheiden über genau dieses Opfer.
+              [
+                game.nightStep,
+                game.nightStep === "witch" || game.nightStep === "urwolf"
+                  ? game.nightDraft.wolfTarget
+                  : "",
+              ].join("/")
+            : ""
+        }
       >
         {content}
       </DraftProvider>

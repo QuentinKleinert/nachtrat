@@ -1445,24 +1445,12 @@ input[type="checkbox"] {
   margin: 0 0 12px;
 }
 .read-aloud {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
   border-left: 3px solid #86bcdf;
   border-radius: 0 10px 10px 0;
   padding: 12px 16px;
   background: #192f44;
   margin-bottom: 16px;
   color: #e2f1ff;
-}
-.read-aloud > div {
-  min-width: 0;
-}
-.read-aloud .icon-button {
-  flex-shrink: 0;
-  color: #cfe7ff;
-  border-color: #abe0ff3b;
 }
 .cue-label {
   display: block;
@@ -1495,37 +1483,17 @@ input[type="checkbox"] {
 .read-aloud .morning-news svg {
   flex-shrink: 0;
 }
-.seat-marker {
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.pick-option .seat-marker {
-  margin-right: 7px;
-  vertical-align: 1px;
-}
-.pick-option[aria-pressed="true"] .seat-marker {
-  color: inherit;
-}
-.roster-person .seat-marker {
-  min-width: 14px;
-  text-align: right;
-}
 .roster-person.acting {
   background: #d2b27b18;
   box-shadow: 0 0 0 1px #d2b27b66;
   border-radius: 8px;
   opacity: 1;
 }
-.roster-person.acting strong,
-.roster-person.acting .seat-marker {
+.roster-person.acting strong {
   color: var(--gold-light);
 }
 .actor-line,
-.actor-chips,
-.next-call,
-.informed {
+.actor-chips {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -1547,36 +1515,35 @@ input[type="checkbox"] {
   font-weight: 550;
   padding: 6px 10px;
 }
-.signal-panel .actor-chips {
-  margin: 16px 0;
+/* Erst schließt die vorige Rolle die Augen, dann erwacht die nächste. */
+.read-aloud .cue-sleep {
+  margin-bottom: 4px;
+  color: #a9c6dc;
+  font-size: 17px;
+}
+.signal-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 14px;
+  padding: 0 4px;
+}
+.signal-panel p {
+  margin: 0;
+  color: var(--muted);
+}
+.back-step {
+  flex-shrink: 0;
+}
+.night-main .step-summary,
+.game-main .back-step ~ .step-summary {
+  flex: 1;
+  max-width: none;
 }
 .actor-line h2 {
   margin: 0;
 }
-.night-summary {
-  min-width: 0;
-}
-.night-summary .read-aloud {
-  margin: 8px 0 0;
-  padding: 5px 10px;
-  gap: 15px;
-}
-.night-summary .cue-text {
-  font-size: 17px;
-}
-.night-summary .cue-label {
-  font-size: 9px;
-}
-.night-summary .icon-button {
-  width: 36px;
-  height: 36px;
-}
-.next-call {
-  margin-top: 15px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.informed,
 .notice-check {
   font-size: 13px;
   color: #acd3b4;
@@ -1712,9 +1679,6 @@ input[type="checkbox"] {
   .night-task .action-footer {
     padding-block: 8px;
     margin-bottom: -6px;
-  }
-  .night-main .next-call {
-    margin-top: 10px;
   }
 }
 /* Nach den Eingaben im Dokumentfluss, damit auch die letzte Zeile sichtbar bleibt. */
@@ -2088,7 +2052,9 @@ input[type="checkbox"] {
   background: #101b29;
   border: 1px solid #6c5940;
 }
-.intro-guide,
+.intro-task > p > .private-label {
+  margin-right: 8px;
+}
 .intro-task > p {
   color: var(--muted);
   font-size: 14px;

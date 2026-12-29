@@ -96,8 +96,16 @@ export function getLegalTargets(
   const a = actorId ?? actor(s, action)?.id;
   return alive(s).filter((p) => {
     if (candidates && !candidates.includes(p.id)) return false;
-    if (action === "werewolf" || action === "bigBadWolf")
-      return !isWolf(s, p) && !pack(s).some((w) => partner(s, w.id) === p.id);
+    if (action === "werewolf" || action === "bigBadWolf") {
+      if (isWolf(s, p)) return false;
+      // Verliebte dürfen ihrem Partner nicht schaden. Der Rest des Rudels schon:
+      // Gesperrt ist der Partner nur, wenn niemand anderes entscheidet.
+      const deciding =
+        action === "werewolf" && !actorId ? pack(s).map((w) => w.id) : [a];
+      return (
+        !deciding.length || deciding.some((id) => partner(s, id ?? "") !== p.id)
+      );
+    }
     if (action === "whiteWolf") return isWolf(s, p) && p.id !== a;
     if (action === "piper") return p.id !== a && !s.charmed.includes(p.id);
     if (

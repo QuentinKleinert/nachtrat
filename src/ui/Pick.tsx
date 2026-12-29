@@ -1,7 +1,7 @@
 // Antippen statt Listen: Namen als große Knöpfe und ein Bestätigen-Knopf.
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 
 export function PickButtons({
   label,
@@ -10,7 +10,7 @@ export function PickButtons({
   onPick,
 }: {
   label: string;
-  options: { id: string; name: string; seat?: number; quiet?: boolean }[];
+  options: { id: string; name: string; quiet?: boolean }[];
   selected: string[];
   onPick: (id: string) => void;
 }) {
@@ -26,11 +26,6 @@ export function PickButtons({
             aria-pressed={selected.includes(o.id)}
             onClick={() => onPick(o.id)}
           >
-            {o.seat !== undefined && (
-              <small className="seat-marker" aria-hidden="true">
-                {o.seat + 1}
-              </small>
-            )}
             {o.name}
           </button>
         ))}
@@ -59,7 +54,7 @@ export function TargetPicker({
   allowNone = true,
   noneLabel = "Aussetzen / kein Ziel",
 }: {
-  players: { id: string; name: string; seat?: number }[];
+  players: { id: string; name: string }[];
   value: string;
   onChange: (v: string) => void;
   label?: string;
@@ -116,6 +111,27 @@ export function ConfirmButton({
     >
       {children}
       <ArrowRight size={18} />
+    </button>
+  );
+}
+/** Einen Schritt zurück, falls etwas falsch eingetippt wurde. */
+export function BackButton({
+  disabled,
+  onClick,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const guard = useClickGuard();
+  return (
+    <button
+      type="button"
+      className="secondary back-step"
+      disabled={disabled}
+      {...guard(onClick)}
+    >
+      <ArrowLeft size={17} />
+      Zurück
     </button>
   );
 }
