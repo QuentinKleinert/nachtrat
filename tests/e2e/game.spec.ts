@@ -518,6 +518,43 @@ test("Karte: zwei Klicks, bleibt offen, nach Fensterwechsel wieder da; Doppelkli
   expect((await stored(page)).dealIndex).toBe(1);
 });
 
+test("Karte ansehen ist sofort bereit; die Karte steht hochkant mit Knopf im Bild", async ({
+  page,
+}) => {
+  const s = fixture();
+  s.phase = "deal";
+  s.dealIndex = 0;
+  await page.setViewportSize({ width: 1440, height: 773 });
+  await page.goto("/");
+  // Zeichnet auf, ob der Knopf irgendwann blass (gesperrt) erscheint.
+  await page.evaluate(() => {
+    const w = window as unknown as { pale: number };
+    w.pale = 0;
+    new MutationObserver(() => {
+      w.pale += document.querySelectorAll(
+        ".reveal-main button:disabled",
+      ).length;
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "test.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(s)),
+  });
+  for (const name of ["Anna", "Ben"]) {
+    await page.getByRole("button", { name: `Ich bin ${name}` }).click();
+    const card = (await page.locator(".secret-card.open").boundingBox())!;
+    const button = (await page
+      .getByRole("button", { name: /Verstanden/ })
+      .boundingBox())!;
+    expect(card.height).toBeGreaterThan(card.width);
+    expect(button.y + button.height).toBeLessThan(773);
+    await page.getByRole("button", { name: /Verstanden/ }).click();
+  }
+  expect(
+    await page.evaluate(() => (window as unknown as { pale: number }).pale),
+  ).toBe(0);
+});
 test("Hände zählen: Rabe, Gleichstand und Bürgermeister-Stichentscheid", async ({
   page,
 }) => {

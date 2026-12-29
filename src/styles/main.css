@@ -300,9 +300,16 @@ textarea {
   max-width: 100%;
   width: 100%;
 }
+/* Eigener Pfeil mit Abstand: Der vom Browser klebt am rechten Rand. */
 select {
   color-scheme: dark;
-  padding-right: 30px;
+  appearance: none;
+  padding-right: 46px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d0b27a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 20px;
 }
 textarea {
   resize: vertical;
@@ -910,104 +917,112 @@ input[type="checkbox"] {
 .secret-card .eyebrow {
   font-size: 9px;
 }
-/* Aufgedeckt: groß genug, um sie auf Armlänge zu lesen. Am Laptop stehen
-   Fähigkeit und Ziel nebeneinander, damit der Knopf immer sichtbar bleibt. */
+/* Aufgedeckt: eine hochkant stehende Spielkarte, so hoch wie der Bildschirm. */
+.reveal-shell .topbar {
+  height: 72px;
+}
 .reveal-main:has(.secret-card.open) {
-  max-width: 1160px;
-  padding-top: 12px;
-  padding-bottom: 20px;
+  padding: 14px 20px 16px;
+}
+.reveal-main:has(.secret-card.open) > .eyebrow {
+  margin-bottom: 10px;
 }
 .secret-card.open {
-  max-width: none;
-  min-height: 0;
-  padding: clamp(20px, 3.4vh, 34px) clamp(20px, 3.4vw, 44px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 600px;
+  min-height: min(100dvh - 134px, 820px);
+  padding: clamp(18px, 3vh, 34px) clamp(22px, 4vw, 42px);
 }
-.card-title {
+.card-emblem {
+  flex: 1 1 56px;
+  min-height: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 22px;
-  margin-bottom: clamp(12px, 2.6vh, 26px);
-  text-align: left;
+  color: var(--gold);
 }
-.secret-card.open .card-title .large {
-  flex-shrink: 0;
-  margin: 0;
+.card-emblem svg {
+  height: 100%;
+  width: auto;
+  max-height: 140px;
 }
-.secret-card.open .card-title .eyebrow {
-  justify-content: flex-start;
-  font-size: 14px;
-  margin-bottom: 4px;
+.secret-card.open .eyebrow {
+  margin: 8px 0 2px;
+  font-size: 13px;
 }
 .secret-card.open h2 {
-  margin: 0;
-  font-size: clamp(34px, min(8.5vh, 5.6vw), 70px);
+  margin: 0 0 clamp(8px, 1.8vh, 18px);
+  font-size: clamp(34px, min(7.4vh, 9.5vw), 60px);
   line-height: 1.08;
   overflow-wrap: anywhere;
 }
 .card-text {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: clamp(20px, 3vw, 40px);
+  width: 100%;
   text-align: left;
 }
 .card-text section + section {
-  border-left: 1px solid var(--line);
-  padding-left: clamp(20px, 3vw, 40px);
+  margin-top: clamp(8px, 1.6vh, 16px);
+  padding-top: clamp(8px, 1.6vh, 16px);
+  border-top: 1px solid var(--line);
 }
 .card-text strong {
   color: var(--gold);
-  font-size: 17px;
+  font-size: 16px;
 }
 .secret-card.open p {
-  margin: 8px 0 0;
-  font-size: clamp(17px, 2.75vh, 22px);
-  line-height: 1.5;
+  margin: 4px 0 0;
+  font-size: clamp(16px, 2.35vh, 20px);
+  line-height: 1.42;
   color: #dcd9d0;
 }
 .secret-card.open .love-note {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  margin-top: clamp(12px, 2.4vh, 22px);
-  padding-top: clamp(10px, 2vh, 18px);
+  gap: 10px;
+  width: 100%;
+  margin-top: clamp(8px, 1.6vh, 16px);
+  padding-top: clamp(8px, 1.6vh, 16px);
   border-top: 1px solid var(--line);
   text-align: left;
-  font-size: clamp(16px, 2.4vh, 19px);
+  font-size: clamp(15px, 2.1vh, 17px);
   color: #c9bfae;
 }
 .love-note svg {
   flex-shrink: 0;
-  margin-top: 5px;
+  margin-top: 4px;
   color: var(--gold);
 }
 .secret-card.open > button {
-  margin-top: clamp(14px, 2.6vh, 26px);
+  flex-shrink: 0;
+  margin-top: clamp(12px, 2.2vh, 24px);
   min-height: 54px;
   font-size: 17px;
+}
+/* Niedrige Laptopfenster: etwas breiter und enger statt scrollen. */
+@media (min-width: 761px) and (max-height: 740px) {
+  .reveal-shell .topbar {
+    height: 60px;
+  }
+  .secret-card.open {
+    max-width: 660px;
+    min-height: calc(100dvh - 122px);
+    padding: 16px 36px;
+  }
+  .card-emblem {
+    flex-basis: 44px;
+    min-height: 44px;
+  }
+  .secret-card.open h2 {
+    font-size: 42px;
+  }
 }
 .reveal-actions .primary {
   max-width: 380px;
   min-height: 54px;
   margin: 0 auto;
-}
-@media (max-width: 760px) {
-  .card-text {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .card-text section + section {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    padding: 14px 0 0;
-  }
-  .card-title {
-    gap: 14px;
-  }
-  .secret-card.open .card-title .large {
-    width: 56px;
-    height: 56px;
-  }
 }
 .card-back {
   display: flex;

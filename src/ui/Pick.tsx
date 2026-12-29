@@ -74,17 +74,24 @@ export function TargetPicker({
   );
 }
 /**
- * Ein Klick genügt, denn „Rückgängig“ gibt es immer. Direkt nach dem Wechsel
- * ist der Knopf kurz gesperrt: Ein Doppelklick überspringt so keinen Schritt.
+ * Fängt nur den zweiten Klick eines Doppelklicks ab, der sonst schon auf der
+ * nächsten Ansicht landet. Der Knopf sieht dabei sofort bereit aus: Wer erst
+ * liest und dann klickt, merkt davon nichts.
  */
-export function useArmed(ms = 450) {
-  const [armed, setArmed] = useState(false);
+export function useClickGuard(ms = 350) {
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    const id = setTimeout(() => setArmed(true), ms);
+    const id = setTimeout(() => setOpen(true), ms);
     return () => clearTimeout(id);
   }, [ms]);
-  return armed;
+  return (run: () => void) => ({
+    "aria-disabled": open ? undefined : true,
+    onClick: () => {
+      if (open) run();
+    },
+  });
 }
+/** Ein Klick genügt, denn „Rückgängig“ gibt es immer. */
 export function ConfirmButton({
   children,
   disabled = false,
@@ -94,13 +101,13 @@ export function ConfirmButton({
   disabled?: boolean;
   onClick: () => void;
 }) {
-  const armed = useArmed();
+  const guard = useClickGuard();
   return (
     <button
       type="button"
       className="primary confirm-step"
-      disabled={disabled || !armed}
-      onClick={onClick}
+      disabled={disabled}
+      {...guard(onClick)}
     >
       {children}
       <ArrowRight size={18} />

@@ -5,23 +5,18 @@ import type { Player } from "../game/types";
 import { roleInfo } from "../content/roles";
 import type { RoleCard } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon } from "./common";
-import { useArmed } from "./Pick";
-/**
- * Beim Weitergeben zählt jeder Klick doppelt: Der Knopf ist kurz gesperrt,
- * damit ein Doppelklick nicht schon die Karte der nächsten Person zeigt.
- */
+import { useClickGuard } from "./Pick";
+/** Ein Doppelklick darf nie schon die Karte der nächsten Person zeigen. */
 function CardButton({
   children,
-  delay,
   onClick,
 }: {
   children: ReactNode;
-  delay: number;
   onClick: () => void;
 }) {
-  const armed = useArmed(delay);
+  const guard = useClickGuard(500);
   return (
-    <button className="primary full" disabled={!armed} onClick={onClick}>
+    <button className="primary full" {...guard(onClick)}>
       {children}
     </button>
   );
@@ -78,15 +73,13 @@ export function RoleReveal({
         {/* Offen zählt nur die Karte: Sie bekommt den ganzen Platz. */}
         {stage === "shown" ? (
           <div className="secret-card open">
-            <div className="card-title">
-              <span className="role-icon large">
-                <RoleIcon role={player.role} size={58} />
-              </span>
-              <div>
-                <Eyebrow>{player.name}, du bist</Eyebrow>
-                <h2>{roleInfo[player.role].name}</h2>
-              </div>
+            {/* Das Bild füllt den Platz, den der Text übrig lässt. So sind alle
+                Karten gleich groß und verraten von Weitem nichts. */}
+            <div className="card-emblem">
+              <RoleIcon role={player.role} size={96} />
             </div>
+            <Eyebrow>{player.name}, du bist</Eyebrow>
+            <h2>{roleInfo[player.role].name}</h2>
             <div className="card-text">
               <section>
                 <strong>Das kannst du</strong>
@@ -103,7 +96,7 @@ export function RoleReveal({
                 <span>{card.love}</span>
               </p>
             )}
-            <CardButton key="done" delay={1000} onClick={onUnderstood}>
+            <CardButton key="done" onClick={onUnderstood}>
               <Check size={18} />
               {done}
             </CardButton>
@@ -128,11 +121,7 @@ export function RoleReveal({
               <i>Jedes Gesicht hat ein Geheimnis.</i>
             </div>
             <div className="reveal-actions">
-              <CardButton
-                key={stage}
-                delay={700}
-                onClick={() => setStage("shown")}
-              >
+              <CardButton key={stage} onClick={() => setStage("shown")}>
                 <Eye size={18} />
                 {stage === "handoff"
                   ? `Ich bin ${player.name} · Karte ansehen`

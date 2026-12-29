@@ -22,7 +22,7 @@ import { applyAction, toPublicView } from "./laptop/game";
 import { DraftProvider } from "./ui/Drafts";
 import { autoRead } from "./ui/NightStep";
 import { calls } from "./content/roles";
-import { useArmed } from "./ui/Pick";
+import { useClickGuard } from "./ui/Pick";
 import {
   readGame,
   saveGame,
@@ -41,9 +41,9 @@ import { keepScreenOn, speak, stopSpeaking } from "./ui/voice";
 import { roleCard } from "./laptop/cards";
 
 function UnlockButton({ onClick }: { onClick: () => void }) {
-  const armed = useArmed();
+  const guard = useClickGuard();
   return (
-    <button className="primary full" disabled={!armed} onClick={onClick}>
+    <button className="primary full" {...guard(onClick)}>
       Ich bin der Moderator <ArrowRight size={18} />
     </button>
   );
