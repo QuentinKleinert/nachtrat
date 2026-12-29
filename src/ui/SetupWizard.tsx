@@ -12,8 +12,13 @@ import {
   Info,
 } from "lucide-react";
 import type { Config } from "../game/types";
-import { defaultConfig, specials, validateSetup } from "../game/setup";
-import { roleInfo } from "../content/roles";
+import {
+  defaultConfig,
+  specials,
+  startsWithDay,
+  validateSetup,
+} from "../game/setup";
+import { roleCard, roleInfo, seerModes } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
 export function SetupWizard({
   initial,
@@ -290,7 +295,7 @@ export function SetupWizard({
                     <span className="role-team">
                       {info.team} · {info.timing}
                     </span>
-                    <p>{info.description}</p>
+                    <p>{roleCard(role, c).description}</p>
                   </button>
                 );
               })}
@@ -333,9 +338,17 @@ export function SetupWizard({
                   }
                 >
                   <option value="exact">Die genaue aktuelle Rolle</option>
+                  <option value="alignment">Gut oder böse</option>
                   <option value="binary">Werwolf / kein Werwolf</option>
                 </select>
               </label>
+              <p className="small muted">
+                {c.seerMode === "exact"
+                  ? "Sie sieht zum Beispiel „Hexe“ oder „Werwolf“."
+                  : c.seerMode === "alignment"
+                    ? "Böse sind alle Wölfe und die Einzelgänger Jester und Flötenspieler. Alle anderen sind gut, auch der Engel."
+                    : "Nur Wölfe werden erkannt. Der Jester ist für sie „kein Werwolf“."}
+              </p>
               <label>
                 Das Liebespaar
                 <select
@@ -387,7 +400,7 @@ export function SetupWizard({
               <p className="small muted">
                 {c.wolfWin === "last"
                   ? "Auch bei Gleichzahl wird weitergespielt, bis kein Dorfmitglied mehr lebt."
-                  : "Die Wölfe gewinnen früher, wenn sie mindestens so viele Stimmen haben wie der Rest und keine Hexe mit Gift, kein Jäger, kein Rabe und kein Bürgermeister-Stichentscheid das noch drehen kann."}
+                  : "Die Wölfe gewinnen früher, wenn sie mindestens so viele Stimmen haben wie der Rest und weder der Bürgermeister noch eine Rolle wie Hexe, Jäger oder Ritter das noch drehen kann."}
               </p>
             </section>
             <section className="panel">
@@ -503,18 +516,20 @@ export function SetupWizard({
               </p>
             )}
             <div className="summary-rules">
-              <span>
-                Seherin:{" "}
-                {c.seerMode === "exact"
-                  ? "genaue Rolle"
-                  : "Werwolf / kein Werwolf"}
-              </span>
-              <span>
-                Paar:{" "}
-                {c.cupidMode === "mixed"
-                  ? "gemischt = eigenes Team"
-                  : "nur verbunden"}
-              </span>
+              {c.specialRoles.includes("seer") && (
+                <span>Seherin: {seerModes[c.seerMode]}</span>
+              )}
+              {c.specialRoles.includes("cupid") && (
+                <span>
+                  Paar:{" "}
+                  {c.cupidMode === "mixed"
+                    ? "gemischt = eigenes Team"
+                    : "nur verbunden"}
+                </span>
+              )}
+              {startsWithDay(c) && (
+                <span>Mit Engel: beginnt mit einem Tag</span>
+              )}
               <span>
                 Bürgermeister:{" "}
                 {!c.mayorEnabled

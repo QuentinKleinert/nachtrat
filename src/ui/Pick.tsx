@@ -77,6 +77,14 @@ export function TargetPicker({
  * Ein Klick genügt, denn „Rückgängig“ gibt es immer. Direkt nach dem Wechsel
  * ist der Knopf kurz gesperrt: Ein Doppelklick überspringt so keinen Schritt.
  */
+export function useArmed(ms = 450) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setArmed(true), ms);
+    return () => clearTimeout(id);
+  }, [ms]);
+  return armed;
+}
 export function ConfirmButton({
   children,
   disabled = false,
@@ -86,11 +94,7 @@ export function ConfirmButton({
   disabled?: boolean;
   onClick: () => void;
 }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    const id = setTimeout(() => setArmed(true), 450);
-    return () => clearTimeout(id);
-  }, []);
+  const armed = useArmed();
   return (
     <button
       type="button"

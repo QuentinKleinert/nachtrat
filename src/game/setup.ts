@@ -1,5 +1,6 @@
 import type { Config, Random, Role, SpecialRole } from "./types";
 import { WOLF_ROLES } from "./types";
+import { roleInfo } from "../content/roles";
 export const isWolfRole = (r: Role) =>
   (WOLF_ROLES as readonly Role[]).includes(r);
 /** Wie viele Karten eine Spezialrolle belegt, die keine Wolfskarte ist. */
@@ -23,7 +24,44 @@ export const specials: SpecialRole[] = [
   "sister",
   "fox",
   "scapegoat",
+  "piper",
+  "knight",
+  "wolfHound",
+  "actor",
+  "judge",
+  "girl",
+  "angel",
 ];
+/** Diese Rollen führt bisher nur die Laptop-Version. */
+export const laptopOnly: SpecialRole[] = [
+  "piper",
+  "knight",
+  "wolfHound",
+  "actor",
+  "judge",
+  "girl",
+  "angel",
+];
+/** Alle Rollen, die beide Versionen können. */
+export const onlineSpecials = specials.filter((r) => !laptopOnly.includes(r));
+/**
+ * Fähigkeiten, die der Gaukler übernehmen kann. Er bekommt nur Karten, die
+ * sonst nicht im Spiel sind: So gibt es keine Fähigkeit doppelt.
+ */
+export const actorPowers: SpecialRole[] = [
+  "seer",
+  "fox",
+  "bodyguard",
+  "raven",
+  "hunter",
+  "elder",
+  "bearTamer",
+  "knight",
+];
+export const freeActorPowers = (c: Config) =>
+  actorPowers.filter((r) => !c.specialRoles.includes(r));
+/** Mit dem Engel beginnt die Partie mit einem Tag. Der Pool ist öffentlich. */
+export const startsWithDay = (c: Config) => c.specialRoles.includes("angel");
 export function defaultConfig(n = 8): Config {
   return {
     names: Array.from({ length: n }, () => ""),
@@ -95,6 +133,12 @@ export function validateSetup(c: Config) {
       (c.discussionSeconds < 60 || c.discussionSeconds > 600))
   )
     errors.push("Die Diskussion dauert 1 bis 10 Minuten oder ohne Timer.");
+  if (c.specialRoles.includes("actor") && freeActorPowers(c).length < 3)
+    errors.push(
+      `Der Gaukler braucht 3 Karten, die sonst nicht im Spiel sind. Nimm ihn heraus oder wähle höchstens 5 von: ${actorPowers.map((r) => roleInfo[r].name).join(", ")}.`,
+    );
+  if (!["exact", "alignment", "binary"].includes(c.seerMode))
+    errors.push("Unbekannte Regel für die Seherin.");
   if (!["tiebreak", "double"].includes(c.mayorVote))
     errors.push("Unbekannte Regel für den Bürgermeister.");
   if (!["last", "early"].includes(c.wolfWin))
@@ -114,6 +158,22 @@ export function validateSetup(c: Config) {
     (c.specialRoles.includes("jester") || c.specialRoles.includes("cupid"))
   )
     warnings.push("Amor und Jester können kleine Runden stark verändern.");
+  if (n < 8 && c.specialRoles.includes("piper"))
+    warnings.push(
+      "Der Flötenspieler verzaubert zwei Personen pro Nacht. In kleinen Runden gewinnt er sehr schnell.",
+    );
+  if (c.specialRoles.includes("wolfHound"))
+    warnings.push(
+      "Der Wolfshund kann ein zusätzlicher Wolf werden. Plane im Zweifel einen Wolf weniger ein.",
+    );
+  if (
+    c.specialRoles.filter((r) =>
+      ["jester", "piper", "angel", "whiteWolf"].includes(r),
+    ).length >= 3
+  )
+    warnings.push(
+      "Viele Einzelgänger: Dorf und Wölfe gewinnen dann nur noch selten.",
+    );
   if (c.omitOneSpecial && c.specialRoles.length === 1)
     warnings.push("Die einzige ausgewählte Spezialrolle wird sicher entfernt.");
   return { errors, warnings };
@@ -193,5 +253,8 @@ export function createDeal(c: Config, rng: Random = cryptoRandom) {
     reserveCards = rest.slice(n - c.wolfCount - 1);
     cards = assigned;
   } else cards = shuffle(cards, rng);
-  return { cards, reserveCards, omittedRole };
+  const actorCards: Role[] = remaining.includes("actor")
+    ? shuffle<Role>(freeActorPowers(c), rng).slice(0, 3)
+    : [];
+  return { cards, reserveCards, omittedRole, actorCards };
 }

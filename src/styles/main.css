@@ -714,7 +714,10 @@ input[type="checkbox"] {
   margin-bottom: 22px;
 }
 .role-option {
-  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: 200px;
   text-align: left;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -907,41 +910,104 @@ input[type="checkbox"] {
 .secret-card .eyebrow {
   font-size: 9px;
 }
-/* Aufgedeckt: groß genug, um sie auf Armlänge zu lesen. */
+/* Aufgedeckt: groß genug, um sie auf Armlänge zu lesen. Am Laptop stehen
+   Fähigkeit und Ziel nebeneinander, damit der Knopf immer sichtbar bleibt. */
+.reveal-main:has(.secret-card.open) {
+  max-width: 1160px;
+  padding-top: 12px;
+  padding-bottom: 20px;
+}
 .secret-card.open {
-  max-width: 660px;
+  max-width: none;
+  min-height: 0;
+  padding: clamp(20px, 3.4vh, 34px) clamp(20px, 3.4vw, 44px);
+}
+.card-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin-bottom: clamp(12px, 2.6vh, 26px);
+  text-align: left;
+}
+.secret-card.open .card-title .large {
+  flex-shrink: 0;
+  margin: 0;
+}
+.secret-card.open .card-title .eyebrow {
+  justify-content: flex-start;
+  font-size: 14px;
+  margin-bottom: 4px;
 }
 .secret-card.open h2 {
-  font-size: clamp(42px, min(9vh, 11vw), 76px);
-  line-height: 1.1;
+  margin: 0;
+  font-size: clamp(34px, min(8.5vh, 5.6vw), 70px);
+  line-height: 1.08;
+  overflow-wrap: anywhere;
 }
-.secret-card.open p {
-  font-size: clamp(17px, min(2.6vh, 4.8vw), 21px);
-  line-height: 1.5;
+.card-text {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(20px, 3vw, 40px);
+  text-align: left;
 }
-.secret-card.open .eyebrow {
-  font-size: 13px;
-  margin-bottom: 8px;
+.card-text section + section {
+  border-left: 1px solid var(--line);
+  padding-left: clamp(20px, 3vw, 40px);
 }
-.secret-card.open .goal-note strong {
+.card-text strong {
+  color: var(--gold);
   font-size: 17px;
 }
-.secret-card.open .goal-note .small {
-  font-size: 15px;
+.secret-card.open p {
+  margin: 8px 0 0;
+  font-size: clamp(17px, 2.75vh, 22px);
+  line-height: 1.5;
+  color: #dcd9d0;
 }
-.goal-note {
+.secret-card.open .love-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: clamp(12px, 2.4vh, 22px);
+  padding-top: clamp(10px, 2vh, 18px);
   border-top: 1px solid var(--line);
-  padding-top: 15px;
   text-align: left;
-  margin-top: 18px;
+  font-size: clamp(16px, 2.4vh, 19px);
+  color: #c9bfae;
 }
-.goal-note strong {
-  font-size: 12px;
+.love-note svg {
+  flex-shrink: 0;
+  margin-top: 5px;
   color: var(--gold);
 }
-.goal-note p {
-  font-size: 12px;
-  margin: 8px 0 10px;
+.secret-card.open > button {
+  margin-top: clamp(14px, 2.6vh, 26px);
+  min-height: 54px;
+  font-size: 17px;
+}
+.reveal-actions .primary {
+  max-width: 380px;
+  min-height: 54px;
+  margin: 0 auto;
+}
+@media (max-width: 760px) {
+  .card-text {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .card-text section + section {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 14px 0 0;
+  }
+  .card-title {
+    gap: 14px;
+  }
+  .secret-card.open .card-title .large {
+    width: 56px;
+    height: 56px;
+  }
 }
 .card-back {
   display: flex;
@@ -1091,6 +1157,10 @@ input[type="checkbox"] {
   font-size: clamp(18px, 2.8vh, 26px);
   line-height: 1.4;
   color: #e3dbcc;
+}
+.private-cards p.card-goal {
+  margin-top: 12px;
+  color: var(--gold-light);
 }
 .private-full > button {
   min-height: 60px;
@@ -1292,7 +1362,7 @@ input[type="checkbox"] {
   color: #c4b38f;
 }
 .game-main {
-  padding: 45px clamp(24px, 4vw, 65px);
+  padding: 28px clamp(24px, 4vw, 65px) 45px;
   max-width: 1050px;
   width: 100%;
   margin: auto;
@@ -1305,7 +1375,7 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 18px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 .phase-heading h1 {
   margin: 0;
@@ -1328,7 +1398,7 @@ input[type="checkbox"] {
 }
 blockquote {
   border-left: 2px solid #9f8a63;
-  margin: 25px 0 0;
+  margin: 14px 0 0;
   padding: 3px 0 3px 20px;
   color: #d0c8b8;
   font-size: 18px;
@@ -1338,11 +1408,11 @@ blockquote {
 .game-main > .text-button.small {
   font-size: 11px;
   padding-left: 0;
-  margin: 5px 0 13px;
+  margin: 2px 0 0;
 }
 .action-panel {
-  margin-top: 25px;
-  padding: 26px;
+  margin-top: 14px;
+  padding: 22px 26px;
 }
 .action-panel h2 {
   font-size: 23px;
@@ -1353,10 +1423,16 @@ blockquote {
   color: #b5a78e;
   white-space: nowrap;
 }
+/* Bleibt am unteren Rand stehen: Bestätigen geht immer ohne Scrollen. */
 .action-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #16222f;
   border-top: 1px solid var(--line);
-  padding-top: 22px;
+  padding: 16px 0;
   margin-top: 24px;
+  margin-bottom: -12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1365,7 +1441,7 @@ blockquote {
 .action-footer p {
   margin: 0;
   font-size: 11px;
-  max-width: 200px;
+  max-width: 480px;
 }
 .form-grid {
   display: grid;

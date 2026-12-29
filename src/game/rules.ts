@@ -7,9 +7,12 @@ import type {
   Cause,
   Result,
   Resolution,
+  Role,
+  SpecialRole,
 } from "./types";
 import { WOLF_ROLES } from "./types";
 import { roleInfo, calls } from "../content/roles";
+import { startsWithDay } from "./setup";
 export const alive = (s: GameCore) => s.players.filter((p) => p.alive);
 /** Gehört zum Rudel: Wolfskarte, vom Urwolf infiziert oder verwandeltes Wildes Kind. */
 export const isWolf = (s: GameCore, p: Player) =>
@@ -22,21 +25,34 @@ export const baseTeam = (s: GameCore, p: Player): Team =>
       ? "wolves"
       : p.role === "jester"
         ? "jester"
-        : "village";
-export function pairTeam(s: GameCore): boolean {
-  return (
-    !!s.lovers &&
-    s.config.cupidMode === "mixed" &&
-    baseTeam(
+        : p.role === "piper"
+          ? "piper"
+          : p.role === "angel" && s.angelActive
+            ? "angel"
+            : "village";
+/** Eigene Rolle oder die Karte, die der Gaukler gerade spielt. */
+export const hasPower = (s: GameCore, p: Player, role: Role) =>
+  p.role === role || (p.role === "actor" && s.actorRole === role);
+/** Einzelgänger und alle Wölfe sind böse, wer mit dem Dorf gewinnt, ist gut. */
+export const isEvil = (s: GameCore, p: Player) =>
+  isWolf(s, p) || p.role === "jester" || p.role === "piper";
+/** Wer noch verzaubert werden kann. */
+export const uncharmed = (s: GameCore) =>
+  alive(s).filter((p) => p.role !== "piper" && !s.charmed.includes(p.id));
+/** Gehören die Verliebten zu verschiedenen Seiten? Der Engel zählt dabei zum Dorf. */
+export function mixedPair(s: GameCore): boolean {
+  if (!s.lovers) return false;
+  const [a, b] = s.lovers.map((id) => {
+    const team = baseTeam(
       s,
-      s.players.find((p) => p.id === s.lovers![0])!,
-    ) !==
-      baseTeam(
-        s,
-        s.players.find((p) => p.id === s.lovers![1])!,
-      )
-  );
+      s.players.find((p) => p.id === id)!,
+    );
+    return team === "angel" ? "village" : team;
+  });
+  return a !== b;
 }
+export const pairTeam = (s: GameCore): boolean =>
+  s.config.cupidMode === "mixed" && mixedPair(s);
 export function teamOf(s: GameCore, p: Player): Team {
   return pairTeam(s) && s.lovers?.includes(p.id) ? "lovers" : baseTeam(s, p);
 }
@@ -62,6 +78,7 @@ export type TargetAction =
   | "whiteWolf"
   | "fox"
   | "wildChild"
+  | "piper"
   | "witch"
   | "hunter"
   | "day"
@@ -82,6 +99,7 @@ export function getLegalTargets(
     if (action === "werewolf" || action === "bigBadWolf")
       return !isWolf(s, p) && !pack(s).some((w) => partner(s, w.id) === p.id);
     if (action === "whiteWolf") return isWolf(s, p) && p.id !== a;
+    if (action === "piper") return p.id !== a && !s.charmed.includes(p.id);
     if (
       action === "seer" ||
       action === "raven" ||
@@ -102,12 +120,16 @@ export function getLegalTargets(
 }
 const order: NightStep[] = [
   "thief",
+  // Vor Amor: So steht fest, ob die Verliebten zu verschiedenen Seiten gehören.
+  "wolfHound",
   "cupid",
   "lovers",
   "wildChild",
   "sisters",
+  "judge",
   "seer",
   "fox",
+  "actor",
   "bodyguard",
   "werewolf",
   "urwolf",
@@ -115,30 +137,42 @@ const order: NightStep[] = [
   "whiteWolf",
   "witch",
   "raven",
+  "piper",
+  "charmed",
 ];
 const FIRST_NIGHT: NightStep[] = [
   "thief",
   "cupid",
   "lovers",
   "wildChild",
+  "wolfHound",
   "sisters",
+  "judge",
 ];
 /** Ist ein Mitglied des Rudels bereits gestorben? Dann verliert der Große böse Wolf seine Kraft. */
 export const wolfHasDied = (s: GameCore) =>
   s.players.some((p) => !p.alive && isWolf(s, p));
 function stepActor(s: GameCore, step: NightStep) {
   if (step === "werewolf") return pack(s)[0];
-  if (step === "lovers" || step === "sisters") return undefined;
+  if (step === "lovers" || step === "sisters" || step === "charmed")
+    return undefined;
   return actor(s, step);
 }
 function stepPhantom(s: GameCore, step: NightStep) {
   if (step === "lovers") return !s.lovers;
   if (step === "sisters") return !actor(s, "sister");
+  if (step === "charmed")
+    return (
+      !actor(s, "piper") || !alive(s).some((p) => s.charmed.includes(p.id))
+    );
   const a = stepActor(s, step);
   if (!a) return true;
   if (step === "urwolf") return s.infectUsed;
   if (step === "bigBadWolf") return wolfHasDied(s);
   if (step === "fox") return !s.foxPower;
+  if (step === "actor") return !s.actorCards.length;
+  // Wer zum Rudel oder zu einem eigenen Paar gehört, gewinnt nicht mehr allein.
+  if (step === "piper") return teamOf(s, a) !== "piper" || !uncharmed(s).length;
   return false;
 }
 export function getNightSchedule(s: GameCore) {
@@ -151,7 +185,10 @@ export function getNightSchedule(s: GameCore) {
         return !!s.lovers || s.config.specialRoles.includes("cupid");
       if (step === "sisters")
         return !!actor(s, "sister") || s.config.specialRoles.includes("sister");
-      return !!actor(s, step) || s.config.specialRoles.includes(step);
+      const role: Role = step === "charmed" ? "piper" : (step as Role);
+      return (
+        !!actor(s, role) || s.config.specialRoles.includes(role as SpecialRole)
+      );
     })
     .map((step) => ({
       step,
@@ -172,6 +209,7 @@ export function seerInformation(s: GameCore, target: string) {
   if (!p) throw Error("Ungültiges Ziel.");
   if (s.config.seerMode === "binary")
     return isWolf(s, p) ? "Werwolf" : "kein Werwolf";
+  if (s.config.seerMode === "alignment") return isEvil(s, p) ? "Böse" : "Gut";
   return (s.converted ?? []).includes(p.id)
     ? `${roleInfo[p.role].name}, inzwischen ein Werwolf`
     : roleInfo[p.role].name;
@@ -212,6 +250,8 @@ export function resolveNight(d: NightDraft, s: GameCore) {
     if (!id || d.guardTarget === id || deaths[id]) return;
     const victim = s.players.find((p) => p.id === id);
     if (victim?.role === "elder" && !elderHit) elderHit = true;
+    // Als Dorfältester übersteht der Gaukler jeden Angriff dieser Nacht.
+    else if (victim?.role === "actor" && s.actorRole === "elder") return;
     else add(id, "wolf_attack");
   };
   let converted: string | null = null;
@@ -221,6 +261,8 @@ export function resolveNight(d: NightDraft, s: GameCore) {
   if (d.bigWolfTarget !== d.wolfTarget) attack(d.bigWolfTarget);
   attack(d.whiteTarget);
   if (d.poisonTarget) add(d.poisonTarget, "witch_poison");
+  // Gegen den Rost der letzten Nacht hilft weder Schutz noch Heiltrank.
+  if (alive(s).some((p) => p.id === s.rustTarget)) add(s.rustTarget!, "rust");
   return {
     deaths,
     potions: {
@@ -236,7 +278,7 @@ export function resolveNight(d: NightDraft, s: GameCore) {
 }
 /** Brummt der Bär? Er brummt, wenn ein direkter lebender Sitznachbar ein Werwolf ist. */
 export function bearGrowl(s: GameCore): boolean | null {
-  const tamer = s.players.find((p) => p.alive && p.role === "bearTamer");
+  const tamer = alive(s).find((p) => hasPower(s, p, "bearTamer"));
   if (!tamer) return null;
   return neighbours(s, tamer.id).some((p) => isWolf(s, p));
 }
@@ -265,6 +307,9 @@ export function applyDeaths(
       teamOf(s, p) === "jester"
     )
       res.jesterWinner = id;
+    // Der Engel gewinnt nur am ersten Tag oder in der ersten Nacht.
+    if (teamOf(s, p) === "angel" && res.source !== "correction")
+      res.angelWinner = id;
     if (s.mayorId === id) {
       s.deadMayorId = id;
       s.mayorId = null;
@@ -293,11 +338,23 @@ export function applyDeaths(
     s.converted = [...(s.converted ?? []), child.id];
     s.newlyConverted = [...(s.newlyConverted ?? []), child.id];
   }
+  // Reißen die Wölfe den Ritter, trifft der Rost den nächsten Wolf im Uhrzeigersinn.
+  const knight = s.players.find(
+    (p) =>
+      deaths[p.id]?.includes("wolf_attack") &&
+      !p.alive &&
+      hasPower(s, p, "knight"),
+  );
+  if (knight) {
+    const ring = pack(s).sort((a, b) => a.seat - b.seat);
+    s.rustTarget =
+      (ring.find((p) => p.seat > knight.seat) ?? ring[0])?.id ?? null;
+  }
   res.hunters = s.players
     .filter(
       (p) =>
         res.deaths.includes(p.id) &&
-        p.role === "hunter" &&
+        hasPower(s, p, "hunter") &&
         !s.hunterUsed.includes(p.id),
     )
     .sort((a, b) => a.seat - b.seat)
@@ -321,6 +378,7 @@ export function startResolution(
     hunters: [],
     announced: false,
     jesterWinner: null,
+    angelWinner: null,
     spared: null,
     returnPhase,
   };
@@ -344,6 +402,7 @@ export function advanceResolution(s: GameCore, choice: string | null) {
 export function evaluateVictory(
   s: GameCore,
   jesterWinner: string | null = null,
+  angelWinner: string | null = null,
 ): Result | null {
   if (s.resolution)
     throw Error("Siegprüfung erst nach vollständiger Todesauflösung.");
@@ -357,6 +416,13 @@ export function evaluateVictory(
       reason:
         "Der Jester wurde direkt durch die Tagesabstimmung gewählt. Sein Solosieg hat nach allen Todesfolgen Vorrang.",
     };
+  if (angelWinner)
+    return {
+      kind: "angel",
+      winners: [angelWinner],
+      reason:
+        "Der Engel ist gleich zu Beginn gestorben, genau wie er es wollte. Er gewinnt allein.",
+    };
   if (!living.length)
     return {
       kind: "draw",
@@ -369,6 +435,14 @@ export function evaluateVictory(
       winners: [living[0].id],
       reason:
         "Der Weiße Werwolf hat alle überlebt, auch sein eigenes Rudel. Er gewinnt allein.",
+    };
+  const piper = living.find((p) => teamOf(s, p) === "piper");
+  if (piper && !uncharmed(s).length)
+    return {
+      kind: "piper",
+      winners: [piper.id],
+      reason:
+        "Alle anderen Überlebenden sind verzaubert. Der Flötenspieler gewinnt allein.",
     };
   if (
     pairTeam(s) &&
@@ -388,7 +462,13 @@ export function evaluateVictory(
   )
     return {
       kind: "village",
-      winners: winners("village"),
+      // Endet die Partie schon am ersten Tag, gewinnt ein lebender Engel mit.
+      winners: s.players
+        .filter(
+          (p) =>
+            teamOf(s, p) === "village" || (p.alive && teamOf(s, p) === "angel"),
+        )
+        .map((p) => p.id),
       reason:
         "Keine Wölfe und kein eigenständiges Paar-Team leben mehr. Das Dorf gewinnt, einschließlich seiner verstorbenen Mitglieder.",
     };
@@ -409,7 +489,8 @@ export function evaluateVictory(
   if (
     living.length === 2 &&
     s.lovers?.every((id) => living.some((p) => p.id === id)) &&
-    !pairTeam(s)
+    !pairTeam(s) &&
+    !piper
   )
     return {
       kind: "draw",
@@ -435,16 +516,24 @@ export function wolvesUnstoppable(s: GameCore): boolean {
   const wolves = living.filter((p) => teamOf(s, p) === "wolves");
   const others = living.filter((p) => teamOf(s, p) !== "wolves");
   if (!wolves.length || !others.length) return false;
-  const pair = s.lovers?.map((id) => s.players.find((p) => p.id === id)!);
-  if (
-    pair?.every((p) => p.alive) &&
-    baseTeam(s, pair[0]) !== baseTeam(s, pair[1])
-  )
+  if (s.lovers?.every((id) => living.some((p) => p.id === id)) && mixedPair(s))
     return false;
   if (others.some((p) => p.role === "witch" && s.potions.poison)) return false;
   if (others.some((p) => p.role === "hunter" && !s.hunterUsed.includes(p.id)))
     return false;
   if (others.some((p) => p.role === "raven")) return false;
+  // Ritter, Gaukler mit Karten, Flötenspieler und Engel können noch alles drehen.
+  if (
+    others.some(
+      (p) =>
+        p.role === "knight" ||
+        p.role === "piper" ||
+        (p.role === "actor" && (s.actorCards.length || s.actorRole)) ||
+        teamOf(s, p) === "angel",
+    ) ||
+    wolves.some((p) => p.id === s.rustTarget)
+  )
+    return false;
   // Der Weiße Werwolf jagt auch das Rudel; mit ihm ist nichts entschieden.
   if (others.some((p) => p.role === "whiteWolf")) return false;
   const double = s.config.mayorEnabled && s.config.mayorVote === "double";
@@ -550,10 +639,15 @@ export function resolveCounts(
     throw Error("Die Bürgermeisterstimme ist nicht zulässig.");
   return addExtras(s, counts, mayorChoice ?? null);
 }
+/** Nummer des laufenden Tages. */
+export const dayNumber = (s: GameCore) =>
+  Math.max(1, s.round + (startsWithDay(s.config) ? 1 : 0));
 export function toPublicView(s: GameCore) {
   return {
     phase: s.phase,
     round: s.round,
+    // Mit dem Engel gibt es vor der ersten Nacht schon einen Tag.
+    day: dayNumber(s),
     nightCall: s.nightStep ? calls[s.nightStep] : null,
     players: s.players.map((p) => ({
       id: p.id,

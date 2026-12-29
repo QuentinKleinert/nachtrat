@@ -46,8 +46,10 @@ export function PublicScreen({
       </header>
       <main className="public-main">
         <Eyebrow>
-          Gemeinsam im Dorf · {night ? "Nacht" : "Tag"}{" "}
-          {Math.max(1, view.round)}
+          Gemeinsam im Dorf ·{" "}
+          {night
+            ? `Nacht ${view.phase === "nightIntro" ? view.round + 1 : view.round}`
+            : `Tag ${view.day}`}
         </Eyebrow>
         {night ? (
           <>

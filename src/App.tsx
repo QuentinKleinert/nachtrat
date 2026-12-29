@@ -28,6 +28,7 @@ import type { ShowPrivate } from "./ui/ModeratorScreen";
 import { PublicScreen } from "./ui/PublicScreen";
 import { PrivateScreen } from "./ui/PrivateScreen";
 import { keepScreenOn } from "./ui/voice";
+import { roleCard } from "./content/roles";
 export default function App() {
   const [loaded] = useState(readGame);
   const [game, setGame] = useState<GameState | null>(loaded.game);
@@ -266,6 +267,11 @@ export default function App() {
         <RoleReveal
           key={game.dealIndex}
           player={game.players[game.dealIndex]}
+          card={roleCard(
+            game.players[game.dealIndex].role,
+            game.config,
+            game.actorCards,
+          )}
           index={game.dealIndex}
           total={game.players.length}
           onUnderstood={() => send({ type: "ACK_ROLE" })}

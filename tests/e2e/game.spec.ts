@@ -163,15 +163,12 @@ test("8 Personen: Einrichtung, sichere Verteilung, vollständige Partie, Reload,
       page.getByRole("heading", { name: `Bitte an ${name} weitergeben.` }),
     ).toBeVisible();
     expect(await page.locator(".roster").count()).toBe(0);
+    expect(await page.locator(".secret-card h2").count()).toBe(0);
+    // Genau zwei Klicks pro Person.
     await page
-      .getByRole("button", { name: `Ich bin ${name}`, exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Rolle anzeigen", exact: true })
+      .getByRole("button", { name: `Ich bin ${name} · Karte ansehen` })
       .click();
     await expect(page.locator(".secret-card h2")).toBeVisible();
-    await page.getByRole("button", { name: /Karte verbergen/ }).click();
-    expect(await page.locator(".secret-card h2").count()).toBe(0);
     await page.getByRole("button", { name: /Verstanden/ }).click();
   }
   await unlock(page);
@@ -381,14 +378,11 @@ test("390px Smartphone, kein horizontales Abschneiden; Rollenkarten und Geheimha
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(s)),
   });
-  await page.getByRole("button", { name: "Ich bin Anna" }).click();
-  await page
-    .getByRole("button", { name: "Rolle anzeigen", exact: true })
-    .click();
+  await page.getByRole("button", { name: /Ich bin Anna/ }).click();
   await expect(page.locator(".secret-card h2")).toHaveText("Werwolf");
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   expect(await page.locator(".secret-card h2").count()).toBe(0);
-  expect(await page.locator("body").innerText()).not.toContain("Gewinne");
+  expect(await page.locator("body").innerText()).not.toMatch(/Werwolf|gewinn/i);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -482,7 +476,7 @@ test("Mobile Einrichtung und Moderator bleiben vollständig bedienbar", async ({
     page.getByRole("heading", { name: "Das Dorf hat die Wahl." }),
   ).toBeVisible();
 });
-test("Karte bleibt offen bis zum Verdecken, lässt sich erneut ansehen; Doppelklick überspringt keine Person", async ({
+test("Karte: zwei Klicks, bleibt offen, nach Fensterwechsel wieder da; Doppelklick zeigt keine fremde Karte", async ({
   page,
 }) => {
   const s = fixture();
@@ -494,22 +488,31 @@ test("Karte bleibt offen bis zum Verdecken, lässt sich erneut ansehen; Doppelkl
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(s)),
   });
+  // Ein Doppelklick öffnet die Karte, schließt sie aber nicht gleich wieder.
+  await page.getByRole("button", { name: /Ich bin Anna/ }).dblclick();
+  await expect(page.locator(".secret-card h2")).toHaveCount(1);
+  expect((await stored(page)).dealIndex).toBe(0);
   await page.clock.install();
-  await page.getByRole("button", { name: "Ich bin Anna" }).click();
-  await page
-    .getByRole("button", { name: "Rolle anzeigen", exact: true })
-    .click();
   await page.clock.fastForward(5 * 60 * 1000);
   await expect(page.locator(".secret-card h2")).toHaveCount(1);
-  await page.getByRole("button", { name: "Karte verbergen" }).click();
+  await page.clock.resume();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await expect(page.locator(".secret-card h2")).toHaveCount(0);
-  await page.getByRole("button", { name: "Nochmal ansehen" }).click();
+  await page.getByRole("button", { name: "Karte wieder ansehen" }).click();
   await expect(page.locator(".secret-card h2")).toHaveCount(1);
-  await page.getByRole("button", { name: "Karte verbergen" }).click();
-  await page.getByRole("button", { name: /Verstanden/ }).dblclick();
+  // Fünf hastige Klicks auf dieselbe Stelle: Bens Karte bleibt verdeckt.
+  const box = (await page
+    .getByRole("button", { name: /Verstanden/ })
+    .boundingBox())!;
+  await expect(page.getByRole("button", { name: /Verstanden/ })).toBeEnabled();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
+    clickCount: 5,
+    delay: 20,
+  });
   await expect(
     page.getByRole("heading", { name: "Bitte an Ben weitergeben." }),
   ).toBeVisible();
+  await expect(page.locator(".secret-card h2")).toHaveCount(0);
   expect((await stored(page)).dealIndex).toBe(1);
 });
 
@@ -565,23 +568,23 @@ test("Hände zählen: Rabe, Gleichstand und Bürgermeister-Stichentscheid", asyn
 test("Einrichtung mit neuen Hausregeln und neuen Rollen", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Neue Partie beginnen" }).click();
-  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
   for (const [i, n] of names.entries())
     await page.getByLabel(`Name Spieler ${i + 1}`).fill(n);
-  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
   for (const role of ["Dorfältester", "Dorfdepp", "Bärenführer", "Rabe"])
     await expect(
       page.getByRole("button", { name: new RegExp(role) }),
     ).toBeVisible();
   await page.getByRole("button", { name: /Rabe/ }).click();
-  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
   await page.getByLabel("Wann gewinnen die Wölfe?").selectOption("early");
   await page.getByLabel("Stimme des Bürgermeisters").selectOption("double");
   await page.getByLabel("Diskussionszeit").selectOption("0");
   await expect(
     page.getByRole("option", { name: "1 Minute", exact: true }),
   ).toBeAttached();
-  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
   await expect(page.getByText("Bürgermeister: doppelte Stimme")).toBeVisible();
   await expect(page.getByText("Diskussion ohne Timer")).toBeVisible();
   await expect(page.getByText(/Wölfe gewinnen vorzeitig/)).toBeVisible();

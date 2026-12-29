@@ -1,12 +1,15 @@
 import { describe, it, expect } from "vitest";
 import type { Action, Config, GameState, Role } from "./types";
 import {
+  actorPowers,
   defaultConfig,
   validateSetup,
   createDeal,
   seededRandom,
+  specials,
 } from "./setup";
-import { createGame, reduceCommand, emptyNight } from "./reducer";
+import { actorCard, roleCard, thiefCard } from "../content/roles";
+import { canJudge, createGame, reduceCommand, emptyNight } from "./reducer";
 import {
   advanceResolution,
   applyDeaths,
@@ -554,6 +557,7 @@ describe("Stabilität und Speicherung", () => {
     const v = toPublicView(s);
     expect(Object.keys(v).sort()).toEqual(
       [
+        "day",
         "deaths",
         "lastVote",
         "morning",
@@ -1064,5 +1068,569 @@ describe("Weitere Rollen", () => {
     expect(s.phase).toBe("resolution");
     expect(s.resolution!.deaths).toEqual(["1"]);
     expect(s.eventLog.at(-1)!.text).toContain("Sündenbock");
+  });
+});
+
+describe("Seherin, Einzelgänger und besondere Dorfrollen", () => {
+  const night = (s: GameState, step: GameState["nightStep"], round = 1) => {
+    s.phase = "night";
+    s.round = round;
+    s.nightStep = step;
+    return s;
+  };
+  /** Bestätigt die Nacht mit genau diesen Entscheidungen. */
+  const resolve = (
+    s: GameState,
+    draft: Partial<GameState["nightDraft"]>,
+    round = 1,
+  ) => {
+    s.phase = "nightReview";
+    s.nightStep = null;
+    s.round = round;
+    s.nightDraft = { ...emptyNight(), ...draft };
+    return cmd(s, { type: "CONFIRM_NIGHT" });
+  };
+  const vote = (s: GameState, target: string) =>
+    finish(
+      cmd(cmd(s, { type: "START_VOTE" }), {
+        type: "SUBMIT_COUNTS",
+        counts: { [target]: 3 },
+      }),
+    );
+
+  it("Seherin gut/böse: Wölfe und Einzelgänger sind böse, das Dorf ist gut", () => {
+    const s = fixture([
+      "werewolf",
+      "jester",
+      "piper",
+      "whiteWolf",
+      "angel",
+      "wolfHound",
+      "wildChild",
+      "villager",
+    ]);
+    s.config.seerMode = "alignment";
+    const see = () => s.players.map((p) => seerInformation(s, p.id));
+    expect(see()).toEqual([
+      "Böse",
+      "Böse",
+      "Böse",
+      "Böse",
+      "Gut",
+      "Gut",
+      "Gut",
+      "Gut",
+    ]);
+    // Wer zum Rudel übergelaufen ist, ist ab dann böse.
+    s.converted = ["5", "6"];
+    expect(see().slice(5, 7)).toEqual(["Böse", "Böse"]);
+    s.config.seerMode = "binary";
+    expect(seerInformation(s, "1")).toBe("kein Werwolf");
+    expect(seerInformation(s, "3")).toBe("Werwolf");
+    s.config.seerMode = "exact";
+    expect(seerInformation(s, "1")).toBe("Jester");
+  });
+
+  it("Flötenspieler verzaubert zwei Neue und gewinnt, wenn alle verzaubert sind", () => {
+    let s = night(fixture(["werewolf", "piper", "seer"]), "piper");
+    expect(() =>
+      cmd(s, {
+        type: "NIGHT_ACTION",
+        step: "piper",
+        target: "1",
+        secondTarget: "2",
+      }),
+    ).toThrow("nicht zulässig");
+    expect(() =>
+      cmd(s, {
+        type: "NIGHT_ACTION",
+        step: "piper",
+        target: "2",
+        secondTarget: "2",
+      }),
+    ).toThrow("zwei verschiedene");
+    s = cmd(s, {
+      type: "NIGHT_ACTION",
+      step: "piper",
+      target: "0",
+      secondTarget: "2",
+    });
+    expect(s.charmed).toEqual(["0", "2"]);
+    expect(s.nightStep).toBe("charmed");
+    expect(getLegalTargets(s, "piper").map((p) => p.id)).toEqual([
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+    ]);
+    s = cmd(s, { type: "NIGHT_ACTION", step: "charmed" });
+    expect(s.phase).toBe("nightReview");
+    // Sind alle anderen Lebenden verzaubert, gewinnt er allein.
+    liveOnly(s, ["0", "1", "2", "3"]);
+    expect(evaluateVictory(s)).toBeNull();
+    s.charmed.push("3");
+    expect(evaluateVictory(s)).toMatchObject({ kind: "piper", winners: ["1"] });
+    // Tot oder beim Rudel gewinnt er nicht mehr allein.
+    s.converted = ["1"];
+    expect(evaluateVictory(s)?.kind).not.toBe("piper");
+  });
+  it("Flötenspieler siegt auch, wenn der letzte Unverzauberte am Tag stirbt", () => {
+    let s = fixture(["werewolf", "piper"]);
+    liveOnly(s, ["0", "1", "2", "3"]);
+    s.charmed = ["0", "2"];
+    s.phase = "dayDiscussion";
+    s = vote(s, "3");
+    expect(s.result?.kind).toBe("piper");
+  });
+  it("Verliebter Flötenspieler: im eigenen Paar-Team zählt nur noch das Paar", () => {
+    const s = night(fixture(["werewolf", "piper", "seer"]), "piper");
+    s.config.specialRoles = ["piper", "cupid"];
+    s.lovers = ["1", "2"];
+    s.config.cupidMode = "mixed";
+    expect(getNightSchedule(s).find((x) => x.step === "piper")!.phantom).toBe(
+      true,
+    );
+    s.config.cupidMode = "linked";
+    expect(getNightSchedule(s).find((x) => x.step === "piper")!.phantom).toBe(
+      false,
+    );
+  });
+
+  it("Ritter: der nächste Wolf im Uhrzeigersinn stirbt erst in der Nacht darauf", () => {
+    let s = fixture([
+      "werewolf",
+      "villager",
+      "villager",
+      "knight",
+      "villager",
+      "werewolf",
+    ]);
+    s = resolve(s, { wolfTarget: "3" });
+    expect(s.resolution!.deaths).toEqual(["3"]);
+    expect(s.rustTarget).toBe("5");
+    s = finish(s);
+    expect(s.players[5].alive).toBe(true);
+    // Weder Schutz noch Heiltrank halten den Rost auf.
+    s = resolve(s, { guardTarget: "5" }, 2);
+    expect(s.resolution!.deaths).toEqual(["5"]);
+    expect(s.players[5].deathRecord!.causes).toEqual(["rust"]);
+    expect(s.rustTarget).toBeNull();
+  });
+  it("Ritter: über das Ende der Runde hinweg, nicht bei Gift oder Abstimmung", () => {
+    let s = fixture(["werewolf", "villager", "villager", "knight"]);
+    s = resolve(s, { wolfTarget: "3" });
+    expect(s.rustTarget).toBe("0");
+    let p = fixture(["werewolf", "villager", "villager", "knight"]);
+    p = resolve(p, { poisonTarget: "3" });
+    expect(p.players[3].alive).toBe(false);
+    expect(p.rustTarget).toBeNull();
+    let d = fixture(["werewolf", "villager", "villager", "knight"]);
+    d.phase = "dayDiscussion";
+    d = vote(d, "3");
+    expect(d.rustTarget).toBeNull();
+  });
+  it("Ritter: stirbt das Ziel schon am Tag, passiert nachts nichts mehr", () => {
+    let s = fixture(["werewolf", "werewolf", "villager", "knight"]);
+    s = finish(resolve(s, { wolfTarget: "3" }));
+    expect(s.rustTarget).toBe("0");
+    s = vote(s, "0");
+    s = resolve(s, {}, 2);
+    expect(s.resolution!.deaths).toEqual([]);
+  });
+
+  it("Wolfshund wählt seine Seite und jagt sofort mit", () => {
+    let s = night(fixture(["werewolf", "wolfHound", "seer"]), "wolfHound");
+    const order = getNightSchedule(s).map((x) => x.step);
+    expect(order.indexOf("wolfHound")).toBeLessThan(order.indexOf("werewolf"));
+    const village = cmd(s, {
+      type: "NIGHT_ACTION",
+      step: "wolfHound",
+      join: false,
+    });
+    expect(village.converted).toEqual([]);
+    expect(getLegalTargets(village, "werewolf").some((p) => p.id === "1")).toBe(
+      true,
+    );
+    s = cmd(s, { type: "NIGHT_ACTION", step: "wolfHound", join: true });
+    expect(s.converted).toEqual(["1"]);
+    expect(getLegalTargets(s, "werewolf").some((p) => p.id === "1")).toBe(
+      false,
+    );
+    liveOnly(s, ["1"]);
+    expect(evaluateVictory(s)).toMatchObject({
+      kind: "wolves",
+      winners: ["0", "1"],
+    });
+    // In späteren Nächten wird er nicht mehr gefragt.
+    s.round = 2;
+    expect(getNightSchedule(s).some((x) => x.step === "wolfHound")).toBe(false);
+  });
+
+  it("Gaukler bekommt drei Karten, die sonst niemand hat", () => {
+    const c = cfg({
+      specialRoles: ["actor", "seer", "hunter", "witch"],
+      omitOneSpecial: false,
+    });
+    for (let seed = 0; seed < 80; seed++) {
+      const d = createDeal(c, seededRandom(seed));
+      expect(new Set(d.actorCards).size).toBe(3);
+      for (const r of d.actorCards) {
+        expect(actorPowers).toContain(r);
+        expect(c.specialRoles).not.toContain(r);
+      }
+    }
+    expect(createDeal(cfg(), seededRandom(1)).actorCards).toEqual([]);
+    expect(
+      validateSetup(
+        cfg({
+          names: Array.from({ length: 14 }, (_, i) => `P${i}`),
+          specialRoles: ["actor", ...actorPowers.slice(0, 6)],
+          omitOneSpecial: false,
+        }),
+      ).errors.join(),
+    ).toContain("Der Gaukler braucht 3 Karten");
+  });
+  it("Gaukler: jede Karte wirkt eine Nacht und ist danach weg", () => {
+    let s = night(fixture(["werewolf", "actor", "seer"]), "actor");
+    s.config.specialRoles = ["actor", "seer"];
+    s.actorCards = ["bodyguard", "raven", "elder"];
+    expect(() =>
+      cmd(s, { type: "NIGHT_ACTION", step: "actor", card: "hunter" }),
+    ).toThrow("nicht mehr");
+    s = cmd(s, {
+      type: "NIGHT_ACTION",
+      step: "actor",
+      card: "bodyguard",
+      target: "4",
+    });
+    expect(s.actorCards).toEqual(["raven", "elder"]);
+    expect(s.nightDraft.guardTarget).toBe("4");
+    s = cmd(s, { type: "NIGHT_ACTION", step: "werewolf", target: "4" });
+    s = finish(cmd(s, { type: "CONFIRM_NIGHT" }));
+    expect(s.players[4].alive).toBe(true);
+    s = vote(s, "7");
+    s = cmd(s, { type: "BEGIN_NIGHT" });
+    expect(s.actorRole).toBeNull();
+    // Als Dorfältester übersteht er den Angriff dieser Nacht.
+    s = night(s, "actor", 2);
+    s = cmd(s, { type: "NIGHT_ACTION", step: "actor", card: "elder" });
+    s = cmd(s, { type: "NIGHT_ACTION", step: "werewolf", target: "1" });
+    s = finish(cmd(s, { type: "CONFIRM_NIGHT" }));
+    expect(s.players[1].alive).toBe(true);
+  });
+  it("Gaukler als Jäger schießt, als Ritter hinterlässt er Rost, als Bärenführer brummt der Bär", () => {
+    let h = fixture(["werewolf", "actor", "seer"]);
+    h.actorRole = "hunter";
+    h = cmd(resolve(h, { wolfTarget: "1" }), { type: "ANNOUNCE" });
+    expect(h.resolution!.hunters).toEqual(["1"]);
+    expect(() => parseGame(JSON.stringify(h))).not.toThrow();
+    h = cmd(h, { type: "HUNTER", target: "0" });
+    expect(h.players[0].alive).toBe(false);
+    let k = fixture(["werewolf", "actor", "seer"]);
+    k.actorRole = "knight";
+    k = resolve(k, { wolfTarget: "1" });
+    expect(k.rustTarget).toBe("0");
+    let b = fixture(["werewolf", "actor", "seer"]);
+    b.actorRole = "bearTamer";
+    b = resolve(b, {});
+    expect(b.bearGrowl).toBe(true);
+  });
+
+  it("Stotternder Richter: eine zweite Abstimmung, nur einmal, nicht am Tag vor Nacht 1", () => {
+    let s = fixture(["werewolf", "judge", "seer"]);
+    s.phase = "dayDiscussion";
+    expect(canJudge(s)).toBe(false);
+    s = vote(s, "7");
+    expect(s.phase).toBe("nightIntro");
+    expect(canJudge(s)).toBe(true);
+    s = cmd(s, { type: "SECOND_VOTE" });
+    expect(s.phase).toBe("dayVote");
+    expect(s.vote!.candidates).not.toContain("7");
+    s = finish(cmd(s, { type: "SUBMIT_COUNTS", counts: { "6": 3 } }));
+    expect(s.players.filter((p) => !p.alive).map((p) => p.id)).toEqual([
+      "6",
+      "7",
+    ]);
+    expect(canJudge(s)).toBe(false);
+    expect(() => cmd(s, { type: "SECOND_VOTE" })).toThrow("Richter");
+    let early = fixture(["werewolf", "judge", "angel"]);
+    early.round = 0;
+    early.phase = "dayDiscussion";
+    early = vote(early, "7");
+    expect(canJudge(early)).toBe(false);
+    let dead = fixture(["werewolf", "judge", "seer"]);
+    dead.phase = "dayDiscussion";
+    dead = vote(dead, "1");
+    expect(canJudge(dead)).toBe(false);
+  });
+
+  it("Kleines Mädchen ist für die Wölfe ein ganz normales Ziel", () => {
+    let s = fixture(["werewolf", "girl", "seer"]);
+    expect(getLegalTargets(s, "werewolf").some((p) => p.id === "1")).toBe(true);
+    s = resolve(s, { wolfTarget: "1" });
+    expect(s.resolution!.deaths).toEqual(["1"]);
+  });
+
+  const angelGame = (mayorEnabled = false) => {
+    let s = createGame(
+      cfg({ specialRoles: ["angel"], omitOneSpecial: false, mayorEnabled }),
+      seededRandom(3),
+    );
+    for (let i = 0; i < 8; i++) s = cmd(s, { type: "ACK_ROLE" });
+    return s;
+  };
+  it("Engel: die Partie beginnt mit einem Tag, stirbt er da, gewinnt er allein", () => {
+    let s = angelGame();
+    const angel = s.players.find((p) => p.role === "angel")!.id;
+    expect(s.phase).toBe("dayDiscussion");
+    expect(s.round).toBe(0);
+    expect(toPublicView(s).day).toBe(1);
+    s = vote(s, angel);
+    expect(s.result).toMatchObject({ kind: "angel", winners: [angel] });
+  });
+  it("Engel: Bürgermeisterwahl kommt vor dem ersten Tag", () => {
+    let s = angelGame(true);
+    expect(s.phase).toBe("mayorElection");
+    s = cmd(s, {
+      type: "SUBMIT_COUNTS",
+      counts: { [s.players[0].id]: 5 },
+    });
+    expect(s.phase).toBe("dayDiscussion");
+    expect(s.mayorId).toBe(s.players[0].id);
+  });
+  it("Engel: gewinnt in Nacht 1, danach ist er ein Dorfbewohner", () => {
+    const start = angelGame();
+    const angel = start.players.find((p) => p.role === "angel")!.id;
+    const other = start.players.find((p) => p.role === "villager")!.id;
+    let s = vote(start, other);
+    expect(s.phase).toBe("nightIntro");
+    const first = finish(resolve(structuredClone(s), { wolfTarget: angel }));
+    expect(first.result).toMatchObject({ kind: "angel", winners: [angel] });
+    s = finish(resolve(s, {}));
+    expect(s.angelActive).toBe(false);
+    expect(toPublicView(s).day).toBe(2);
+    s = vote(s, angel);
+    expect(s.result).toBeNull();
+    s.players.forEach((p) => {
+      if (p.role === "werewolf") p.alive = false;
+    });
+    expect(evaluateVictory(s)).toMatchObject({ kind: "village" });
+    expect(evaluateVictory(s)!.winners).toContain(angel);
+  });
+  it("Engel und Dorfbewohner verliebt: kein eigenes Paar-Team, der Engel gewinnt trotzdem", () => {
+    const s = fixture(["werewolf", "angel", "villager"]);
+    s.config.cupidMode = "mixed";
+    s.lovers = ["1", "2"];
+    s.angelActive = true;
+    expect(pairTeam(s)).toBe(false);
+    expect(
+      finish(resolve(structuredClone(s), { wolfTarget: "2" })).result,
+    ).toMatchObject({ kind: "angel", winners: ["1"] });
+    s.lovers = ["0", "1"];
+    expect(pairTeam(s)).toBe(true);
+  });
+  it("Moderator-Korrektur lässt den Engel nicht gewinnen", () => {
+    let s = angelGame();
+    const angel = s.players.find((p) => p.role === "angel")!.id;
+    s = cmd(s, { type: "CORRECT", target: angel, reason: "musste gehen" });
+    expect(finish(s).result).toBeNull();
+  });
+
+  it("Nachtreihenfolge mit allen neuen Rollen", () => {
+    const s = night(
+      fixture([
+        "werewolf",
+        "piper",
+        "wolfHound",
+        "actor",
+        "judge",
+        "seer",
+        "witch",
+        "raven",
+      ]),
+      "wolfHound",
+    );
+    s.config.specialRoles = [
+      "piper",
+      "wolfHound",
+      "actor",
+      "judge",
+      "seer",
+      "witch",
+      "raven",
+    ];
+    expect(getNightSchedule(s).map((x) => x.step)).toEqual([
+      "wolfHound",
+      "judge",
+      "seer",
+      "actor",
+      "werewolf",
+      "witch",
+      "raven",
+      "piper",
+      "charmed",
+    ]);
+    s.round = 2;
+    expect(getNightSchedule(s).map((x) => x.step)).toEqual([
+      "seer",
+      "actor",
+      "werewolf",
+      "witch",
+      "raven",
+      "piper",
+      "charmed",
+    ]);
+  });
+  it("Tote neue Rollen werden weiter zum Schein aufgerufen", () => {
+    const s = night(fixture(["werewolf", "piper", "actor"]), "actor", 2);
+    s.config.specialRoles = ["piper", "actor"];
+    s.players[1].alive = s.players[2].alive = false;
+    expect(
+      getNightSchedule(s)
+        .filter((x) => x.phantom)
+        .map((x) => x.step),
+    ).toEqual(["actor", "piper", "charmed"]);
+  });
+  it("Vorzeitiger Wolfssieg wartet auf Ritter, Flötenspieler, Gaukler und Rost", () => {
+    const early = (role: Role, change?: (s: GameState) => void) => {
+      const s = fixture(["werewolf", "werewolf", role, "villager"]);
+      s.config.wolfWin = "early";
+      s.config.mayorEnabled = false;
+      liveOnly(s, ["0", "1", "2", "3"]);
+      change?.(s);
+      return evaluateVictory(s)?.kind ?? null;
+    };
+    expect(early("villager")).toBe("wolves");
+    expect(early("girl")).toBe("wolves");
+    expect(early("knight")).toBeNull();
+    expect(early("piper")).toBeNull();
+    expect(early("villager", (s) => (s.rustTarget = "0"))).toBeNull();
+    expect(early("actor", (s) => (s.actorCards = ["hunter"]))).toBeNull();
+    expect(early("actor", (s) => (s.actorCards = []))).toBe("wolves");
+  });
+  it("Alte Spielstände ohne die neuen Felder bleiben ladbar", () => {
+    const s = JSON.parse(JSON.stringify(fixture()));
+    for (const key of [
+      "charmed",
+      "rustTarget",
+      "actorCards",
+      "actorRole",
+      "judgeUsed",
+      "dayVotes",
+      "angelActive",
+    ])
+      delete s[key];
+    delete s.nightDraft.piperTargets;
+    expect(parseGame(JSON.stringify(s))).toMatchObject({
+      charmed: [],
+      actorCards: [],
+      judgeUsed: false,
+      angelActive: false,
+    });
+  });
+});
+
+describe("Kartentexte", () => {
+  const all = [...new Set<Role>(["werewolf", "villager", ...specials])];
+  const text = (role: Role, c: Partial<Config>, cards?: Role[]) => {
+    const t = roleCard(role, cfg(c), cards);
+    return [t.description, t.goal, t.love ?? ""].join(" ");
+  };
+  it("nennen nie eine offene Hausregel und erwähnen nur Rollen, die mitspielen", () => {
+    for (const seerMode of ["exact", "alignment", "binary"] as const)
+      for (const cupidMode of ["mixed", "linked"] as const)
+        for (const wolfWin of ["last", "early"] as const)
+          for (const cupidSelf of [true, false])
+            for (const pool of [specials, []])
+              for (const role of all) {
+                const t = text(role, {
+                  seerMode,
+                  cupidMode,
+                  wolfWin,
+                  cupidSelf,
+                  specialRoles: pool,
+                });
+                expect(t, role).not.toMatch(
+                  /hausregel|je nach|eventuell|undefined|null|\s\s\S/i,
+                );
+                expect(t.length, `${role}: ${t}`).toBeLessThan(620);
+                if (!pool.length) {
+                  if (role !== "cupid")
+                    expect(t, role).not.toMatch(/Amor|verlieb/);
+                  if (role !== "witch") expect(t, role).not.toMatch(/Hexe/);
+                }
+              }
+  });
+  it("Wölfe lesen genau die Siegregel dieser Runde", () => {
+    expect(text("werewolf", { wolfWin: "last" })).toContain(
+      "erst, wenn nur noch Wölfe leben",
+    );
+    expect(text("werewolf", { wolfWin: "early" })).toContain(
+      "nicht alle fressen",
+    );
+  });
+  it("Seherin liest, was sie wirklich erfährt", () => {
+    expect(text("seer", { seerMode: "exact" })).toContain("genaue Rolle");
+    expect(text("seer", { seerMode: "binary" })).toContain(
+      "ob sie ein Werwolf ist oder nicht",
+    );
+    expect(
+      text("seer", { seerMode: "alignment", specialRoles: ["seer"] }),
+    ).toContain("Böse sind alle Wölfe. Alle anderen sind gut.");
+    expect(
+      text("seer", {
+        seerMode: "alignment",
+        specialRoles: ["seer", "jester", "piper"],
+      }),
+    ).toContain("und auch Jester und Flötenspieler");
+  });
+  it("Amor liest, ob er sich selbst wählen darf und für wen das Paar spielt", () => {
+    const pool: Config["specialRoles"] = ["cupid"];
+    expect(text("cupid", { cupidSelf: false, specialRoles: pool })).toContain(
+      "Dich selbst darfst du in dieser Runde nicht wählen",
+    );
+    expect(text("cupid", { cupidSelf: true, specialRoles: pool })).toContain(
+      "auch dich selbst wählen",
+    );
+    expect(text("cupid", { cupidMode: "mixed", specialRoles: pool })).toContain(
+      "spielen sie nur noch für sich",
+    );
+    expect(
+      text("cupid", { cupidMode: "linked", specialRoles: pool }),
+    ).toContain("behalten ihr bisheriges Ziel");
+  });
+  it("Amor mit sich selbst: sein Ziel ändert sich nur beim gemischten Paar", () => {
+    const pool: Config["specialRoles"] = ["cupid"];
+    const love = (c: Partial<Config>) =>
+      roleCard("cupid", cfg({ specialRoles: pool, ...c })).love;
+    expect(love({ cupidSelf: true, cupidMode: "mixed" })).toContain(
+      "Wählst du dich selbst",
+    );
+    expect(love({ cupidSelf: true, cupidMode: "linked" })).toBeNull();
+    expect(love({ cupidSelf: false, cupidMode: "mixed" })).toBeNull();
+  });
+  it("Gaukler-Karten gelten nur für eine Nacht, Dieb liest das Ziel fremder Teams", () => {
+    for (const role of actorPowers) {
+      const t = actorCard(role, cfg());
+      expect(t, role).not.toBe(roleCard(role, cfg()).description);
+      expect(t, role).not.toMatch(/jede Nacht|jeden Morgen|für immer/i);
+    }
+    expect(thiefCard("piper", cfg()).goal).toContain("verzaubert");
+    expect(thiefCard("angel", cfg()).goal).toContain("in dieser Nacht");
+    expect(thiefCard("seer", cfg()).goal).toBeUndefined();
+  });
+  it("Einzelner Wolf liest, dass er allein ist", () => {
+    expect(text("werewolf", { wolfCount: 1 })).toContain(
+      "nur eine Wolfskarte: deine",
+    );
+    expect(text("werewolf", { wolfCount: 2 })).toContain(
+      "mit den anderen Wölfen",
+    );
+  });
+  it("Gaukler liest seine drei Karten", () => {
+    expect(text("actor", {}, ["fox", "raven", "elder"])).toContain(
+      "Fuchs, Rabe und Dorfältester",
+    );
   });
 });

@@ -1,22 +1,48 @@
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, ArrowRight, LockKeyhole, Check } from "lucide-react";
+import type { ReactNode } from "react";
+import { Eye, Heart, LockKeyhole, Check } from "lucide-react";
 import type { Player } from "../game/types";
 import { roleInfo } from "../content/roles";
+import type { RoleCard } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon } from "./common";
+import { useArmed } from "./Pick";
+/**
+ * Beim Weitergeben zählt jeder Klick doppelt: Der Knopf ist kurz gesperrt,
+ * damit ein Doppelklick nicht schon die Karte der nächsten Person zeigt.
+ */
+function CardButton({
+  children,
+  delay,
+  onClick,
+}: {
+  children: ReactNode;
+  delay: number;
+  onClick: () => void;
+}) {
+  const armed = useArmed(delay);
+  return (
+    <button className="primary full" disabled={!armed} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
 export function RoleReveal({
   player,
+  card,
   index,
   total,
   onUnderstood,
 }: {
   player: Player;
+  /** Text genau für die Hausregeln und Rollen dieser Partie. */
+  card: RoleCard;
   index: number;
   total: number;
   onUnderstood: () => void;
 }) {
-  const [stage, setStage] = useState<"handoff" | "ready" | "shown" | "hidden">(
-    "handoff",
-  );
+  // Zwei Klicks: ansehen, dann verdecken und weitergeben. „hidden“ gibt es nur,
+  // wenn das Fenster zwischendurch den Fokus verliert.
+  const [stage, setStage] = useState<"handoff" | "shown" | "hidden">("handoff");
   useEffect(() => {
     const hide = () => setStage((s) => (s === "shown" ? "hidden" : s));
     const escape = (e: KeyboardEvent) => {
@@ -33,7 +59,10 @@ export function RoleReveal({
       window.removeEventListener("popstate", hide);
     };
   }, []);
-  const info = roleInfo[player.role];
+  const last = index + 1 === total;
+  const done = last
+    ? "Verstanden · verdecken, zum Moderator"
+    : "Verstanden · verdecken & weitergeben";
   return (
     <div className="reveal-shell">
       <header className="topbar">
@@ -47,77 +76,71 @@ export function RoleReveal({
           Karte {index + 1} von {total}
         </Eyebrow>
         {/* Offen zählt nur die Karte: Sie bekommt den ganzen Platz. */}
-        {stage !== "shown" && (
+        {stage === "shown" ? (
+          <div className="secret-card open">
+            <div className="card-title">
+              <span className="role-icon large">
+                <RoleIcon role={player.role} size={58} />
+              </span>
+              <div>
+                <Eyebrow>{player.name}, du bist</Eyebrow>
+                <h2>{roleInfo[player.role].name}</h2>
+              </div>
+            </div>
+            <div className="card-text">
+              <section>
+                <strong>Das kannst du</strong>
+                <p>{card.description}</p>
+              </section>
+              <section>
+                <strong>So gewinnst du</strong>
+                <p>{card.goal}</p>
+              </section>
+            </div>
+            {card.love && (
+              <p className="love-note">
+                <Heart size={18} />
+                <span>{card.love}</span>
+              </p>
+            )}
+            <CardButton key="done" delay={1000} onClick={onUnderstood}>
+              <Check size={18} />
+              {done}
+            </CardButton>
+          </div>
+        ) : (
           <>
             <h1>
               {stage === "handoff"
                 ? `Bitte an ${player.name} weitergeben.`
-                : `${player.name}, das bleibt unter uns.`}
+                : `${player.name}, deine Karte ist verdeckt.`}
             </h1>
             <p className="lead">
               {stage === "handoff"
-                ? "Erst übernehmen, wenn nur du auf den Bildschirm schaust."
-                : "Lies in Ruhe. Die Karte bleibt offen, bis du sie verdeckst."}
+                ? "Erst antippen, wenn nur du auf den Bildschirm schaust."
+                : "Das Fenster war kurz im Hintergrund. Deine Karte ist noch da."}
             </p>
+            <div className="secret-card card-back">
+              <div className="card-sigil">
+                <RoleIcon role="werewolf" size={70} />
+              </div>
+              <span>NACHTRAT</span>
+              <i>Jedes Gesicht hat ein Geheimnis.</i>
+            </div>
+            <div className="reveal-actions">
+              <CardButton
+                key={stage}
+                delay={700}
+                onClick={() => setStage("shown")}
+              >
+                <Eye size={18} />
+                {stage === "handoff"
+                  ? `Ich bin ${player.name} · Karte ansehen`
+                  : "Karte wieder ansehen"}
+              </CardButton>
+            </div>
           </>
         )}
-        {stage === "shown" ? (
-          <div className="secret-card open">
-            <span className="role-icon large">
-              <RoleIcon role={player.role} size={58} />
-            </span>
-            <Eyebrow>Deine Rolle</Eyebrow>
-            <h2>{info.name}</h2>
-            <p>{info.description}</p>
-            <div className="goal-note">
-              <strong>Dein vorläufiges Ziel</strong>
-              <p>{info.goal}</p>
-              <p className="small">
-                Ein späteres Liebespaar kann dein Siegziel ändern.
-              </p>
-            </div>
-            <button className="primary full" onClick={() => setStage("hidden")}>
-              <EyeOff size={18} />
-              Karte verbergen
-            </button>
-          </div>
-        ) : (
-          <div className="secret-card card-back">
-            <div className="card-sigil">
-              <RoleIcon role="werewolf" size={70} />
-            </div>
-            <span>NACHTRAT</span>
-            <i>Jedes Gesicht hat ein Geheimnis.</i>
-          </div>
-        )}
-        <div className="reveal-actions">
-          {stage === "handoff" && (
-            <button className="primary" onClick={() => setStage("ready")}>
-              Ich bin {player.name}
-              <ArrowRight size={18} />
-            </button>
-          )}
-          {stage === "ready" && (
-            <button className="primary" onClick={() => setStage("shown")}>
-              <Eye size={18} />
-              Rolle anzeigen
-            </button>
-          )}
-          {stage === "hidden" && (
-            <>
-              <p className="muted">Die Karte ist wieder sicher verdeckt.</p>
-              <button className="secondary" onClick={() => setStage("shown")}>
-                <Eye size={18} />
-                Nochmal ansehen
-              </button>
-              <button className="primary" onClick={onUnderstood}>
-                <Check size={18} />
-                Verstanden ·{" "}
-                {index + 1 === total ? "zum Moderator" : "weitergeben"}
-              </button>
-            </>
-          )}
-        </div>
       </main>
     </div>
   );

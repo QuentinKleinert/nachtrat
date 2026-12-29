@@ -19,6 +19,13 @@ export const ROLES = [
   "sister",
   "fox",
   "scapegoat",
+  "piper",
+  "knight",
+  "wolfHound",
+  "actor",
+  "judge",
+  "girl",
+  "angel",
 ] as const;
 /** Rollen, die als Wolf ausgeteilt werden und in der Wolfszahl enthalten sind. */
 export const WOLF_ROLES = [
@@ -29,13 +36,15 @@ export const WOLF_ROLES = [
 ] as const;
 export type Role = (typeof ROLES)[number];
 export type SpecialRole = Exclude<Role, "werewolf" | "villager">;
-export type Team = "village" | "wolves" | "jester" | "lovers" | "white";
+export type Team =
+  "village" | "wolves" | "jester" | "lovers" | "white" | "piper" | "angel";
 export type Cause =
   | "wolf_attack"
   | "witch_poison"
   | "day_vote"
   | "hunter_shot"
   | "heartbreak"
+  | "rust"
   | "moderator_correction";
 export type Phase =
   | "deal"
@@ -54,23 +63,29 @@ export type NightStep =
   | "cupid"
   | "lovers"
   | "wildChild"
+  | "wolfHound"
   | "sisters"
+  | "judge"
   | "seer"
   | "fox"
+  | "actor"
   | "bodyguard"
   | "werewolf"
   | "urwolf"
   | "bigBadWolf"
   | "whiteWolf"
   | "witch"
-  | "raven";
+  | "raven"
+  | "piper"
+  | "charmed";
 export interface Config {
   names: string[];
   moderator: string;
   wolfCount: number;
   specialRoles: SpecialRole[];
   omitOneSpecial: boolean;
-  seerMode: "exact" | "binary";
+  /** Genaue Rolle, gut oder böse, oder nur Werwolf ja/nein. */
+  seerMode: "exact" | "alignment" | "binary";
   cupidMode: "mixed" | "linked";
   revealRoleOnDeath: boolean;
   mayorEnabled: boolean;
@@ -104,6 +119,8 @@ export interface NightDraft {
   bigWolfTarget: string | null;
   whiteTarget: string | null;
   foxTarget: string | null;
+  /** In dieser Nacht vom Flötenspieler verzaubert. */
+  piperTargets: string[];
 }
 export interface VoteState {
   kind: "mayor" | "day";
@@ -120,13 +137,23 @@ export interface Resolution {
   hunters: string[];
   announced: boolean;
   jesterWinner: string | null;
+  /** Engel, der am ersten Tag oder in der ersten Nacht gestorben ist. */
+  angelWinner: string | null;
   /** Dorfdepp, der bei der Tagesabstimmung enttarnt wurde und weiterlebt. */
   spared: string | null;
   returnPhase: "dayDiscussion" | "nightIntro";
 }
 export interface Result {
   kind:
-    "village" | "wolves" | "lovers" | "jester" | "white" | "draw" | "aborted";
+    | "village"
+    | "wolves"
+    | "lovers"
+    | "jester"
+    | "white"
+    | "piper"
+    | "angel"
+    | "draw"
+    | "aborted";
   winners: string[];
   reason: string;
 }
@@ -171,6 +198,19 @@ export interface GameCore {
   foxPower: boolean;
   /** Vorbild des Wilden Kindes. */
   wildModel: string | null;
+  /** Vom Flötenspieler verzaubert, solange die Partie läuft. */
+  charmed: string[];
+  /** Stirbt in der nächsten Nacht an der rostigen Klinge. */
+  rustTarget: string | null;
+  /** Noch nicht gespielte Karten des Gauklers. */
+  actorCards: Role[];
+  /** Fähigkeit, die der Gaukler bis zur nächsten Nacht hat. */
+  actorRole: Role | null;
+  judgeUsed: boolean;
+  /** Tagesabstimmungen seit der letzten Nacht. */
+  dayVotes: number;
+  /** Bis zum Ende der ersten Nacht spielt der Engel für sich allein. */
+  angelActive: boolean;
   /** Ergebnis der zuletzt abgeschlossenen Todesauflösung, öffentlich. */
   news: {
     round: number;
@@ -198,12 +238,17 @@ export type Action =
       heal?: boolean;
       poisonTarget?: string | null;
       infect?: boolean;
+      /** Der Wolfshund schließt sich den Wölfen an. */
+      join?: boolean;
+      /** Karte, die der Gaukler heute Nacht spielt. */
+      card?: Role | null;
     }
   | { type: "CONFIRM_NIGHT" }
   | { type: "ANNOUNCE" }
   | { type: "HUNTER"; target: string | null }
   | { type: "FINISH_RESOLUTION" }
   | { type: "START_VOTE" }
+  | { type: "SECOND_VOTE" }
   | { type: "ELECT_MAYOR" }
   | { type: "SUBMIT_VOTES"; ballots: Record<string, string | null> }
   | {

@@ -9,7 +9,7 @@ import {
 } from "../server/model";
 import type { Choice, Member, Task } from "../server/types";
 import { snapshot } from "../server/views";
-import { seededRandom, specials, validateSetup } from "../src/game/setup";
+import { onlineSpecials, seededRandom, validateSetup } from "../src/game/setup";
 
 /** Ganze Online-Partien mit zufälligen, unaufmerksamen Leuten am Tisch. */
 it("Zufällige Online-Partien laufen ohne Fehler bis zum Ende", () => {
@@ -29,7 +29,7 @@ it("Zufällige Online-Partien laufen ohne Fehler bis zum Ende", () => {
         mode: "auto",
         pace: rng(2) ? "relaxed" : "timed",
         wolfCount: 1 + rng(Math.floor((n - 1) / 2)),
-        specialRoles: specials.filter(() => rng(100) < 40),
+        specialRoles: onlineSpecials.filter(() => rng(100) < 40),
         omitOneSpecial: rng(2) === 0,
         mayorEnabled: rng(2) === 0,
         mayorVote: rng(2) ? "tiebreak" : "double",

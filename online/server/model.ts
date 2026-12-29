@@ -1,7 +1,11 @@
 import { randomUUID, randomInt, createHash } from "node:crypto";
 import { z } from "zod";
 import { createGame, reduceCommand } from "../src/game/reducer";
-import { defaultConfig, specials, validateSetup } from "../src/game/setup";
+import {
+  defaultConfig,
+  onlineSpecials,
+  validateSetup,
+} from "../src/game/setup";
 import {
   alive,
   getNightSchedule,
@@ -54,13 +58,13 @@ export const settingsSchema = z
     specialRoles: z
       .array(
         z.enum(
-          specials as [
-            (typeof specials)[number],
-            ...(typeof specials)[number][],
+          onlineSpecials as [
+            (typeof onlineSpecials)[number],
+            ...(typeof onlineSpecials)[number][],
           ],
         ),
       )
-      .max(specials.length),
+      .max(onlineSpecials.length),
     omitOneSpecial: z.boolean(),
     seerMode: z.enum(["exact", "binary"]),
     cupidMode: z.enum(["mixed", "linked"]),
@@ -449,6 +453,12 @@ export function validateChoice(t: Task, c: Choice) {
     bigBadWolf: ["target"],
     whiteWolf: ["target"],
     wildChild: ["target"],
+    // Gibt es bisher nur in der Laptop-Version.
+    wolfHound: [],
+    judge: [],
+    actor: [],
+    piper: [],
+    charmed: [],
     vote: ["target"],
     hunter: ["target"],
     mayorDecision: ["target"],

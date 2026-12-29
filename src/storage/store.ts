@@ -3,7 +3,7 @@ import { ROLES } from "../game/types";
 import { specials, isWolfRole } from "../game/setup";
 import type { GameState } from "../game/types";
 import { validateSetup } from "../game/setup";
-import { getNightSchedule } from "../game/rules";
+import { getNightSchedule, hasPower } from "../game/rules";
 export const STORAGE_KEY = "nachtrat.game.v1";
 const id = z.string().min(1).max(100);
 const nullableId = id.nullable();
@@ -30,7 +30,7 @@ const config = z.object({
   wolfCount: z.number().int(),
   specialRoles: z.array(special),
   omitOneSpecial: z.boolean(),
-  seerMode: z.enum(["exact", "binary"]),
+  seerMode: z.enum(["exact", "alignment", "binary"]),
   cupidMode: z.enum(["mixed", "linked"]),
   revealRoleOnDeath: z.boolean(),
   mayorEnabled: z.boolean(),
@@ -66,6 +66,7 @@ const core = z.object({
                   "day_vote",
                   "hunter_shot",
                   "heartbreak",
+                  "rust",
                   "moderator_correction",
                 ]),
               )
@@ -99,6 +100,11 @@ const core = z.object({
       "urwolf",
       "bigBadWolf",
       "whiteWolf",
+      "wolfHound",
+      "judge",
+      "actor",
+      "piper",
+      "charmed",
     ])
     .nullable(),
   nightDraft: z.object({
@@ -112,6 +118,7 @@ const core = z.object({
     bigWolfTarget: nullableId.default(null),
     whiteTarget: nullableId.default(null),
     foxTarget: nullableId.default(null),
+    piperTargets: z.array(id).default([]),
   }),
   potions: z.object({ heal: z.boolean(), poison: z.boolean() }),
   guardPreviousTarget: nullableId,
@@ -139,6 +146,7 @@ const core = z.object({
       hunters: z.array(id),
       announced: z.boolean(),
       jesterWinner: nullableId,
+      angelWinner: nullableId.default(null),
       spared: nullableId.default(null),
       returnPhase: z.enum(["nightIntro", "dayDiscussion"]),
     })
@@ -153,6 +161,13 @@ const core = z.object({
   infectUsed: z.boolean().default(false),
   foxPower: z.boolean().default(true),
   wildModel: nullableId.default(null),
+  charmed: z.array(id).default([]),
+  rustTarget: nullableId.default(null),
+  actorCards: z.array(role).max(3).default([]),
+  actorRole: role.nullable().default(null),
+  judgeUsed: z.boolean().default(false),
+  dayVotes: z.number().int().nonnegative().default(0),
+  angelActive: z.boolean().default(false),
   news: z
     .object({
       round: z.number().int().nonnegative(),
@@ -178,6 +193,8 @@ const core = z.object({
         "lovers",
         "jester",
         "white",
+        "piper",
+        "angel",
         "draw",
         "aborted",
       ]),
@@ -246,6 +263,9 @@ export function parseGame(raw: string): GameState {
       state.idiotRevealed,
       state.ravenMark,
       state.wildModel,
+      state.rustTarget,
+      ...state.charmed,
+      ...state.nightDraft.piperTargets,
       state.nightDraft.bigWolfTarget,
       state.nightDraft.whiteTarget,
       state.nightDraft.foxTarget,
@@ -282,7 +302,7 @@ export function parseGame(raw: string): GameState {
         return (
           !player ||
           player.alive ||
-          player.role !== "hunter" ||
+          !hasPower(state, player, "hunter") ||
           state.hunterUsed.includes(id)
         );
       })

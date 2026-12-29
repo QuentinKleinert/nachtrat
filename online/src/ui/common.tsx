@@ -27,6 +27,13 @@ import {
   UsersRound,
   ScanSearch,
   Scale,
+  Music,
+  Sword,
+  Bone,
+  Drama,
+  Gavel,
+  Flower2,
+  Feather,
 } from "lucide-react";
 import type { Role } from "../game/types";
 export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
@@ -51,6 +58,13 @@ export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
     sister: UsersRound,
     fox: ScanSearch,
     scapegoat: Scale,
+    piper: Music,
+    knight: Sword,
+    wolfHound: Bone,
+    actor: Drama,
+    judge: Gavel,
+    girl: Flower2,
+    angel: Feather,
   }[role];
   return <C size={size} strokeWidth={1.5} />;
 }

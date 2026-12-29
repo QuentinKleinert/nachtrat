@@ -1,0 +1,432 @@
+import { test, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import type { Config, GameState, Role } from "../../src/game/types";
+import { canJudge, createGame } from "../../src/game/reducer";
+import {
+  defaultConfig,
+  isWolfRole,
+  seededRandom,
+  specials,
+  validateSetup,
+} from "../../src/game/setup";
+import {
+  alive,
+  getLegalTargets,
+  getNightSchedule,
+  uncharmed,
+  voters,
+} from "../../src/game/rules";
+import { roleInfo } from "../../src/content/roles";
+
+const NAMES = [
+  "Anna",
+  "Ben",
+  "Clara",
+  "David",
+  "Emma",
+  "Finn",
+  "Greta",
+  "Hugo",
+  "Ida",
+  "Jonas",
+  "Klara",
+  "Leon",
+  "Mia",
+  "Noah",
+  "Olga",
+  "Paul",
+  "Rosa",
+  "Sven",
+];
+const stored = (page: Page): Promise<GameState> =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("nachtrat.game.v1")!));
+const confirm = (page: Page) => page.locator(".confirm-step").click();
+async function tap(page: Page, label: string, name: string | null) {
+  const group = page.getByRole("group", { name: label, exact: true });
+  await (
+    name
+      ? group.getByRole("button", { name, exact: true })
+      : group.locator(".quiet")
+  ).click();
+}
+async function open(page: Page, s: GameState) {
+  await page.goto("/");
+  await page.locator("input[type=file]").setInputFiles({
+    name: "test-privat.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(s)),
+  });
+}
+/** Zeigt eine private Anzeige, prüft sie und verdeckt sie wieder. */
+async function hidePrivate(page: Page) {
+  await expect(page.locator(".private-full")).toBeVisible();
+  expect(await page.locator(".roster,.game-footer").count()).toBe(0);
+  const fits = await page.evaluate(() => {
+    const b = document.querySelector(".private-full > button")!;
+    return (
+      document.documentElement.scrollWidth <= innerWidth &&
+      b.getBoundingClientRect().bottom <=
+        Math.max(innerHeight, document.documentElement.scrollHeight)
+    );
+  });
+  expect(fits).toBe(true);
+  await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
+}
+
+const POOLS: Partial<Config>[] = [
+  {
+    names: NAMES.slice(0, 10),
+    wolfCount: 2,
+    specialRoles: ["piper", "knight", "wolfHound", "seer", "witch", "girl"],
+    seerMode: "alignment",
+  },
+  {
+    names: NAMES.slice(0, 12),
+    wolfCount: 2,
+    specialRoles: ["actor", "judge", "angel", "cupid", "witch", "jester"],
+    cupidSelf: false,
+    wolfWin: "early",
+  },
+  {
+    names: NAMES.slice(0, 14),
+    wolfCount: 3,
+    specialRoles: [
+      "angel",
+      "piper",
+      "actor",
+      "thief",
+      "urwolf",
+      "whiteWolf",
+      "wolfHound",
+      "judge",
+    ],
+    seerMode: "binary",
+    mayorVote: "double",
+  },
+  {
+    names: NAMES.slice(0, 11),
+    wolfCount: 2,
+    specialRoles: ["girl", "knight", "hunter", "elder", "fox", "bigBadWolf"],
+    mayorEnabled: false,
+    omitOneSpecial: true,
+  },
+  {
+    names: NAMES.slice(0, 16),
+    wolfCount: 4,
+    specialRoles: [
+      "wildChild",
+      "sister",
+      "raven",
+      "bearTamer",
+      "idiot",
+      "scapegoat",
+      "bodyguard",
+      "actor",
+      "cupid",
+      "wolfHound",
+    ],
+    cupidMode: "linked",
+    revealRoleOnDeath: true,
+  },
+  {
+    names: NAMES,
+    wolfCount: 4,
+    specialRoles: [
+      "seer",
+      "witch",
+      "hunter",
+      "cupid",
+      "jester",
+      "piper",
+      "knight",
+      "judge",
+      "girl",
+      "angel",
+      "urwolf",
+      "whiteWolf",
+    ],
+    seerMode: "exact",
+  },
+];
+POOLS.forEach((part, i) =>
+  test(`Ganze Partie im Browser ${i + 1}: ${part.specialRoles!.map((r) => roleInfo[r].name).join(", ")}`, async ({
+    page,
+  }) => {
+    test.setTimeout(150000);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    const config: Config = {
+      ...defaultConfig(part.names!.length),
+      omitOneSpecial: false,
+      ...part,
+    };
+    expect(validateSetup(config).errors).toEqual([]);
+    const rng = seededRandom(100 + i);
+    const pick = <T>(xs: T[]) => xs[rng(xs.length)];
+    const start = createGame(config, rng);
+    await open(page, start);
+    // Karten austeilen: genau zwei Klicks pro Person.
+    for (const p of start.players) {
+      await page
+        .getByRole("button", { name: `Ich bin ${p.name} · Karte ansehen` })
+        .click();
+      await expect(page.locator(".secret-card h2")).toHaveText(
+        roleInfo[p.role].name,
+      );
+      await page.getByRole("button", { name: /Verstanden/ }).click();
+    }
+    await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
+    let turns = 0;
+    let s = await stored(page);
+    while (s.phase !== "gameOver") {
+      if (++turns > 260) throw Error("Die Partie findet kein Ende.");
+      const revision = s.revision;
+      switch (s.phase) {
+        case "nightIntro":
+          if (canJudge(s) && rng(2))
+            await page
+              .getByRole("button", { name: "Zweite Abstimmung" })
+              .click();
+          else
+            await page
+              .getByRole("button", { name: `Nacht ${s.round + 1} beginnen` })
+              .click();
+          break;
+        case "night": {
+          const step = s.nightStep!;
+          const item = getNightSchedule(s).find((x) => x.step === step)!;
+          const target = (kind: Parameters<typeof getLegalTargets>[1]) =>
+            rng(6) === 0
+              ? null
+              : (pick(getLegalTargets(s, kind, item.actorId ?? undefined))
+                  ?.name ?? null);
+          let result = false;
+          if (item.phantom)
+            await expect(
+              page.getByRole("heading", { name: "Scheinaufruf" }),
+            ).toBeVisible();
+          else if (step === "cupid" || step === "piper") {
+            const pool = getLegalTargets(s, step).map((p) => p.name);
+            const label =
+              step === "cupid"
+                ? "Zwei Verliebte antippen"
+                : uncharmed(s).length === 1
+                  ? "Die letzte Person verzaubern"
+                  : "Zwei Personen verzaubern";
+            const first = pick(pool);
+            await tap(page, label, first);
+            if (pool.length > 1) {
+              await expect(page.locator(".confirm-step")).toBeDisabled();
+              await tap(page, label, pick(pool.filter((n) => n !== first)));
+            }
+          } else if (step === "thief") {
+            await page
+              .getByRole("button", { name: "Reserve privat zeigen" })
+              .click();
+            await hidePrivate(page);
+            const k = rng(3);
+            await tap(
+              page,
+              "Entscheidung des Diebes",
+              k === 2
+                ? null
+                : `Karte ${k + 1}: ${roleInfo[s.reserveCards[k]].name}`,
+            );
+          } else if (step === "wolfHound")
+            await tap(
+              page,
+              "Entscheidung des Wolfshunds",
+              rng(2) ? "Dorf (Daumen hoch)" : "Wölfe (Daumen runter)",
+            );
+          else if (step === "actor") {
+            await page
+              .getByRole("button", { name: "Karten privat zeigen" })
+              .click();
+            await hidePrivate(page);
+            const k = rng(s.actorCards.length);
+            const card = s.actorCards[k];
+            await tap(
+              page,
+              "Karte des Gauklers",
+              `Karte ${k + 1}: ${roleInfo[card].name}`,
+            );
+            if (["seer", "fox", "bodyguard", "raven"].includes(card)) {
+              await expect(page.locator(".confirm-step")).toBeDisabled();
+              const name = target(card as "seer");
+              await tap(page, `Ziel als ${roleInfo[card].name}`, name);
+              result = !!name && (card === "seer" || card === "fox");
+            }
+          } else if (step === "lovers") {
+            await page
+              .getByRole("button", { name: "Paar privat informieren" })
+              .click();
+            await hidePrivate(page);
+          } else if (step === "urwolf") {
+            if (s.nightDraft.wolfTarget && rng(2))
+              await page.getByLabel(/Infizieren statt töten/).check();
+          } else if (step === "witch") {
+            if (s.potions.heal && s.nightDraft.wolfTarget && !rng(3))
+              if (!s.nightDraft.infect)
+                await page.getByLabel(/Heiltrank einsetzen/).check();
+            if (s.potions.poison && !rng(3))
+              await tap(
+                page,
+                "Gifttrank",
+                pick(getLegalTargets(s, "witch")).name,
+              );
+          } else if (!["sisters", "judge", "charmed"].includes(step)) {
+            const name = target(step as "seer");
+            await tap(page, "Ziel wählen", name);
+            result = !!name && (step === "seer" || step === "fox");
+            if (step === "werewolf") {
+              const girl = s.players.some(
+                (p) =>
+                  p.alive && p.role === "girl" && !s.converted.includes(p.id),
+              );
+              await expect(
+                page.getByText("ist das Kleine Mädchen"),
+              ).toHaveCount(girl ? 1 : 0);
+            }
+          }
+          await confirm(page);
+          if (result) await hidePrivate(page);
+          break;
+        }
+        case "nightReview":
+          await confirm(page);
+          break;
+        case "resolution":
+          if (s.resolution!.announced && s.resolution!.hunters.length)
+            await tap(
+              page,
+              "Ziel wählen",
+              pick(getLegalTargets(s, "hunter", s.resolution!.hunters[0])).name,
+            );
+          await confirm(page);
+          break;
+        case "dayDiscussion":
+          await expect(
+            page.getByText(
+              `Tag ${s.round + (config.specialRoles.includes("angel") ? 1 : 0)} ·`,
+            ),
+          ).toBeVisible();
+          await page.getByRole("button", { name: "Zur Abstimmung" }).click();
+          break;
+        case "mayorElection":
+        case "dayVote": {
+          const pool = alive(s).filter((p) =>
+            s.vote!.candidates.includes(p.id),
+          );
+          const a = pick(pool).name;
+          for (let n = Math.ceil(voters(s).length / 2); n > 0; n--)
+            await page
+              .getByRole("button", { name: `Stimme für ${a} zählen` })
+              .click();
+          if (voters(s).length > 3 && rng(2))
+            await page
+              .getByRole("button", {
+                name: `Stimme für ${pick(pool).name} zählen`,
+              })
+              .click();
+          await confirm(page);
+          break;
+        }
+        case "mayorDecision":
+          await tap(page, "Ziel wählen", null);
+          await confirm(page);
+          break;
+        case "succession":
+          await tap(
+            page,
+            "Ziel wählen",
+            pick(getLegalTargets(s, "successor")).name,
+          );
+          await confirm(page);
+          break;
+      }
+      await expect
+        .poll(async () => (await stored(page)).revision)
+        .toBeGreaterThan(revision);
+      s = await stored(page);
+    }
+    await expect(page.locator(".result-main h1")).toBeVisible();
+    await expect(page.locator(".result-main h1")).not.toBeEmpty();
+    // Gleich die nächste Runde: gleiche Leute, gleiche Rollen, neu gemischt.
+    await page
+      .getByRole("button", { name: "Sofort nochmal, alles gleich" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Bitte an Anna weitergeben." }),
+    ).toBeVisible();
+    const next = await stored(page);
+    expect(next.config).toEqual(s.config);
+    expect(next.charmed).toEqual([]);
+    expect(next.judgeUsed).toBe(false);
+    expect(errors).toEqual([]);
+  }),
+);
+
+for (const [width, height] of [
+  [1366, 768],
+  [1280, 680],
+  [390, 844],
+])
+  test(`Jede Rollenkarte passt mit Knopf auf ${width} × ${height}, auch mit dem längsten Text`, async ({
+    page,
+  }) => {
+    test.setTimeout(150000);
+    const all = [...new Set<Role>(["werewolf", "villager", ...specials])];
+    const tooTall: string[] = [];
+    await page.setViewportSize({ width, height });
+    for (const role of all) {
+      const config: Config = {
+        ...defaultConfig(18),
+        names: NAMES,
+        wolfCount: 3,
+        specialRoles: [
+          ...new Set([
+            ...(role === "werewolf" || role === "villager" ? [] : [role]),
+            "cupid" as const,
+            "witch" as const,
+            "hunter" as const,
+            "jester" as const,
+            "piper" as const,
+            "girl" as const,
+            "whiteWolf" as const,
+          ]),
+        ],
+        omitOneSpecial: false,
+        seerMode: "alignment",
+        cupidMode: "mixed",
+        wolfWin: "early",
+      };
+      const s = createGame(config, seededRandom(5));
+      // Diese Rolle bekommt die erste Karte.
+      const k = s.players.findIndex((p) => p.role === role);
+      if (k < 0) throw Error(`${role} nicht verteilt`);
+      [s.players[0].role, s.players[k].role] = [
+        s.players[k].role,
+        s.players[0].role,
+      ];
+      s.players.forEach((p) => (p.initialRole = p.role));
+      expect(s.players.filter((p) => isWolfRole(p.role))).toHaveLength(3);
+      await open(page, s);
+      await page.getByRole("button", { name: /Ich bin Anna/ }).click();
+      await expect(page.locator(".secret-card h2")).toHaveText(
+        roleInfo[role].name,
+      );
+      const fits = await page.evaluate(() => ({
+        wide: document.documentElement.scrollWidth <= innerWidth,
+        bottom: Math.round(
+          document.querySelector(".secret-card button")!.getBoundingClientRect()
+            .bottom - innerHeight,
+        ),
+      }));
+      expect(fits.wide, role).toBe(true);
+      // Auf dem Handy darf gescrollt werden, am Laptop nicht.
+      if (width > 600 && fits.bottom > 0)
+        tooTall.push(`${role} +${fits.bottom}px`);
+    }
+    expect(tooTall).toEqual([]);
+  });

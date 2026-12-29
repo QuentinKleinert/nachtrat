@@ -22,19 +22,24 @@ import {
   ShieldCheck,
   Minus,
   Info,
+  Gavel,
   PawPrint,
   Bird,
 } from "lucide-react";
-import type { Action, GameState, Player } from "../game/types";
+import type { Action, GameState, NightStep, Player } from "../game/types";
 import {
   alive,
+  dayNumber,
   getLegalTargets,
   getNightSchedule,
   isWolf,
+  pairTeam,
+  partner,
   teamOf,
   voters,
 } from "../game/rules";
-import { roleInfo, nightNames } from "../content/roles";
+import { canJudge } from "../game/reducer";
+import { roleInfo, nightNames, seerModes } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
 import { AUTO_READ_KEY, autoRead, NightStepPanel } from "./NightStep";
 import { ConfirmButton, TargetPicker } from "./Pick";
@@ -73,6 +78,8 @@ export function ModeratorScreen({
     s.players.find((p) => p.id === id)?.name ?? "Niemand";
   const ask = (title: string, text: string, action: Action) =>
     setConfirm({ title, text, action });
+  const inNight = (step: NightStep) =>
+    getNightSchedule(s).some((x) => x.step === step);
   const phaseLabel =
     s.phase === "night"
       ? nightNames[s.nightStep!]
@@ -141,6 +148,19 @@ export function ModeratorScreen({
                     {!p.alive ? " · ausgeschieden" : ""}
                     {p.id === s.idiotRevealed ? " · enttarnt" : ""}
                     {s.converted.includes(p.id) ? " · jetzt Wolf" : ""}
+                    {p.role === "angel" && s.round > 0 && !s.angelActive
+                      ? " · jetzt Dorf"
+                      : ""}
+                    {p.alive && p.role === "actor" && s.actorRole
+                      ? ` · spielt ${roleInfo[s.actorRole].name}`
+                      : ""}
+                    {p.alive && s.charmed.includes(p.id) ? " · verzaubert" : ""}
+                    {p.alive && p.id === s.rustTarget
+                      ? " · stirbt nächste Nacht am Rost"
+                      : ""}
+                    {p.alive && p.role === "judge" && s.judgeUsed
+                      ? " · Zeichen verbraucht"
+                      : ""}
                     {p.id === s.wildModel ? " · Vorbild" : ""}
                     {p.alive && p.role === "elder" && s.elderHit
                       ? " · Leben verbraucht"
@@ -151,12 +171,16 @@ export function ModeratorScreen({
             ))}
           </div>
           <div className="roster-bottom">
-            <span>
-              Heiltrank <b>{s.potions.heal ? "bereit" : "verbraucht"}</b>
-            </span>
-            <span>
-              Gifttrank <b>{s.potions.poison ? "bereit" : "verbraucht"}</b>
-            </span>
+            {s.config.specialRoles.includes("witch") && (
+              <>
+                <span>
+                  Heiltrank <b>{s.potions.heal ? "bereit" : "verbraucht"}</b>
+                </span>
+                <span>
+                  Gifttrank <b>{s.potions.poison ? "bereit" : "verbraucht"}</b>
+                </span>
+              </>
+            )}
             <span>
               Ausgelassen{" "}
               <b>
@@ -183,6 +207,24 @@ export function ModeratorScreen({
                 Das Dorf wird still. Du führst die Runde Schritt für Schritt
                 durch die Nacht.
               </p>
+              {canJudge(s) && (
+                <div className="notice judge-offer">
+                  <Gavel size={20} />
+                  <div>
+                    <strong>
+                      Hat {s.players.find((p) => p.role === "judge")!.name} das
+                      Richter-Zeichen gegeben?
+                    </strong>
+                    <p>Dann stimmt das Dorf sofort noch einmal ab.</p>
+                    <button
+                      className="secondary"
+                      onClick={() => send({ type: "SECOND_VOTE" })}
+                    >
+                      Zweite Abstimmung
+                    </button>
+                  </div>
+                </div>
+              )}
               <section className="action-panel">
                 <h2>Bevor die Nacht beginnt</h2>
                 <p>
@@ -191,21 +233,21 @@ export function ModeratorScreen({
                   Entscheidungen siehst.
                 </p>
                 <div className="chips">
-                  <span>
-                    {s.config.seerMode === "exact"
-                      ? "Seherin: genaue Rolle"
-                      : "Seherin: Werwolf / kein Werwolf"}
-                  </span>
+                  {s.config.specialRoles.includes("seer") && (
+                    <span>Seherin: {seerModes[s.config.seerMode]}</span>
+                  )}
                   <span>
                     {s.config.revealRoleOnDeath
                       ? "Rollen beim Tod offen"
                       : "Rollen beim Tod verdeckt"}
                   </span>
-                  <span>
-                    {s.config.cupidMode === "mixed"
-                      ? "Gemischtes Paar-Team"
-                      : "Paar nur verbunden"}
-                  </span>
+                  {s.config.specialRoles.includes("cupid") && (
+                    <span>
+                      {s.config.cupidMode === "mixed"
+                        ? "Gemischtes Paar-Team"
+                        : "Paar nur verbunden"}
+                    </span>
+                  )}
                   <span>
                     {s.config.wolfWin === "early"
                       ? "Wölfe gewinnen vorzeitig"
@@ -257,21 +299,49 @@ export function ModeratorScreen({
                     <span>Wolfsangriff</span>
                     <strong>{name(s.nightDraft.wolfTarget)}</strong>
                   </div>
-                  <div>
-                    <span>Leibwächterschutz</span>
-                    <strong>{name(s.nightDraft.guardTarget)}</strong>
-                  </div>
-                  <div>
-                    <span>Heiltrank</span>
-                    <strong>
-                      {s.nightDraft.heal ? "Eingesetzt" : "Nicht eingesetzt"}
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Gifttrank</span>
-                    <strong>{name(s.nightDraft.poisonTarget)}</strong>
-                  </div>
-                  {getNightSchedule(s).some((x) => x.step === "raven") && (
+                  {(inNight("bodyguard") || s.actorRole === "bodyguard") && (
+                    <div>
+                      <span>Leibwächterschutz</span>
+                      <strong>{name(s.nightDraft.guardTarget)}</strong>
+                    </div>
+                  )}
+                  {inNight("witch") && (
+                    <>
+                      <div>
+                        <span>Heiltrank</span>
+                        <strong>
+                          {s.nightDraft.heal
+                            ? "Eingesetzt"
+                            : "Nicht eingesetzt"}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Gifttrank</span>
+                        <strong>{name(s.nightDraft.poisonTarget)}</strong>
+                      </div>
+                    </>
+                  )}
+                  {s.actorRole && (
+                    <div>
+                      <span>Gaukler spielt</span>
+                      <strong>{roleInfo[s.actorRole].name}</strong>
+                    </div>
+                  )}
+                  {s.nightDraft.piperTargets.length > 0 && (
+                    <div>
+                      <span>Neu verzaubert</span>
+                      <strong>
+                        {s.nightDraft.piperTargets.map(name).join(" & ")}
+                      </strong>
+                    </div>
+                  )}
+                  {alive(s).some((p) => p.id === s.rustTarget) && (
+                    <div>
+                      <span>Rostige Klinge</span>
+                      <strong>{name(s.rustTarget)} stirbt</strong>
+                    </div>
+                  )}
+                  {(inNight("raven") || s.actorRole === "raven") && (
                     <div>
                       <span>Rabe markiert</span>
                       <strong>{name(s.nightDraft.ravenTarget)}</strong>
@@ -283,13 +353,13 @@ export function ModeratorScreen({
                       <strong>{name(s.nightDraft.wolfTarget)}</strong>
                     </div>
                   )}
-                  {getNightSchedule(s).some((x) => x.step === "bigBadWolf") && (
+                  {inNight("bigBadWolf") && (
                     <div>
                       <span>Großer böser Wolf</span>
                       <strong>{name(s.nightDraft.bigWolfTarget)}</strong>
                     </div>
                   )}
-                  {getNightSchedule(s).some((x) => x.step === "whiteWolf") && (
+                  {inNight("whiteWolf") && (
                     <div>
                       <span>Weißer Werwolf</span>
                       <strong>{name(s.nightDraft.whiteTarget)}</strong>
@@ -360,13 +430,48 @@ export function ModeratorScreen({
                                 lead: "Du bist jetzt",
                                 big: "Werwolf",
                                 icon: "werewolf",
-                                text: "Du behältst deine Fähigkeit, gewinnst aber mit dem Rudel und erwachst ab der nächsten Nacht mit den Wölfen.",
+                                text: `Du behältst deine Fähigkeit und erwachst ab der nächsten Nacht mit den Wölfen. ${
+                                  pairTeam(s) &&
+                                  s.newlyConverted.some((id) =>
+                                    s.lovers?.includes(id),
+                                  )
+                                    ? "Du bist verliebt und gewinnst nur noch mit deinem Partner, als letzte zwei Überlebende."
+                                    : "Du gewinnst ab jetzt mit dem Rudel."
+                                }`,
                               })
                             }
                           >
                             <Eye size={16} />
                             Privat zeigen
                           </button>
+                          {s.config.cupidMode === "mixed" &&
+                            s.newlyConverted
+                              .map((id) => partner(s, id))
+                              .filter(
+                                (id): id is string =>
+                                  !!id &&
+                                  !s.newlyConverted.includes(id) &&
+                                  alive(s).some((p) => p.id === id),
+                              )
+                              .map((id) => (
+                                <button
+                                  key={id}
+                                  className="secondary"
+                                  onClick={() =>
+                                    showPrivate({
+                                      title: `Für ${name(id)}`,
+                                      lead: "Euer Liebespaar hat ein",
+                                      big: "Neues Ziel",
+                                      text: pairTeam(s)
+                                        ? "Ihr gehört jetzt zu verschiedenen Teams. Ihr gewinnt nur noch zu zweit, als letzte zwei Überlebende."
+                                        : "Ihr gehört jetzt beide zu den Wölfen und gewinnt mit dem Rudel.",
+                                    })
+                                  }
+                                >
+                                  <Heart size={16} />
+                                  Neues Paar-Ziel {name(id)} zeigen
+                                </button>
+                              ))}
                         </div>
                       </div>
                     )}
@@ -402,7 +507,7 @@ export function ModeratorScreen({
           )}
           {s.phase === "dayDiscussion" && (
             <>
-              <Eyebrow>Tag {s.round} · Der Dorfrat</Eyebrow>
+              <Eyebrow>Tag {dayNumber(s)} · Der Dorfrat</Eyebrow>
               <span className="phase-icon">
                 <Sun size={35} />
               </span>
@@ -412,6 +517,15 @@ export function ModeratorScreen({
                   ? `${name(s.mayorId)} führt als Bürgermeister durch das Gespräch.`
                   : "Lasst alle zu Wort kommen. Eine gute Frage verändert alles."}
               </p>
+              {s.round === 0 && (
+                <p className="notice">
+                  <Info size={18} />
+                  <span>
+                    Mit dem Engel in der Auswahl beginnt die Partie mit einem
+                    Tag. Diskutiert und stimmt ab, danach kommt die erste Nacht.
+                  </span>
+                </p>
+              )}
               <section className="action-panel discussion">
                 {s.news?.source === "night" && (
                   <p className="night-news">
@@ -764,7 +878,7 @@ function HunterChoice({
   return (
     <ChoicePanel
       title={`${s.players.find((p) => p.id === id)!.name} entscheidet.`}
-      description="Der Jäger darf einmal auf eine noch lebende Person schießen oder verzichten. Danach werden weitere Todesfolgen aufgelöst."
+      description={`${s.players.find((p) => p.id === id)!.role === "actor" ? "Der Gaukler spielt heute den Jäger. Er" : "Der Jäger"} darf einmal auf eine noch lebende Person schießen oder verzichten. Danach werden weitere Todesfolgen aufgelöst.`}
       players={getLegalTargets(s, "hunter", id)}
       noneLabel="Auf den Schuss verzichten"
       onSubmit={(target) => send({ type: "HUNTER", target })}
@@ -895,7 +1009,7 @@ function VotePanel({
           ? "Stichwahl"
           : mayor
             ? "Ein Amt für das Dorf"
-            : `Tag ${s.round} · Eine Stimme pro Person`}
+            : `Tag ${dayNumber(s)} · ${s.dayVotes > 1 ? "Zweite Abstimmung" : "Eine Stimme pro Person"}`}
       </Eyebrow>
       <h1>{mayor ? "Wer führt euren Dorfrat?" : "Das Dorf hat die Wahl."}</h1>
       <p className="lead">
@@ -1054,6 +1168,8 @@ export function ResultScreen({
     lovers: "Zwei Herzen. Ein Sieg.",
     jester: "Der letzte Lacher gehört dir.",
     white: "Der Weiße Werwolf steht allein.",
+    piper: "Alle tanzen nach seiner Flöte.",
+    angel: "Der Engel hat bekommen, was er wollte.",
     draw: "Niemand gewinnt diese Nacht.",
     aborted: "Diese Geschichte endet hier.",
   };

@@ -2,11 +2,13 @@ import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Action, Config, GameState } from "./types";
 import { defaultConfig, seededRandom, specials, validateSetup } from "./setup";
-import { createGame, reduceCommand } from "./reducer";
+import { canJudge, createGame, reduceCommand } from "./reducer";
 import {
   alive,
   getLegalTargets,
   getNightSchedule,
+  isWolf,
+  teamOf,
   toPublicView,
   voters,
 } from "./rules";
@@ -18,13 +20,14 @@ const pick = <T>(rng: Rng, xs: T[]): T | undefined => xs[rng(xs.length || 1)];
 function randomConfig(rng: Rng): Config {
   for (;;) {
     const n = 5 + rng(14);
+    const share = 10 + rng(35);
     const c: Config = {
       ...defaultConfig(n),
       names: Array.from({ length: n }, (_, i) => `P${i + 1}`),
       wolfCount: 1 + rng(Math.floor((n - 1) / 2)),
-      specialRoles: specials.filter(() => rng(100) < 45),
+      specialRoles: specials.filter(() => rng(100) < share),
       omitOneSpecial: rng(2) === 0,
-      seerMode: rng(2) ? "exact" : "binary",
+      seerMode: (["exact", "alignment", "binary"] as const)[rng(3)],
       cupidMode: rng(2) ? "mixed" : "linked",
       revealRoleOnDeath: rng(2) === 0,
       mayorEnabled: rng(2) === 0,
@@ -45,14 +48,52 @@ function nextAction(s: GameState, rng: Rng): Action {
     case "deal":
       return { type: "ACK_ROLE" };
     case "nightIntro":
-      return { type: "BEGIN_NIGHT" };
+      return canJudge(s) && rng(3) === 0
+        ? { type: "SECOND_VOTE" }
+        : { type: "BEGIN_NIGHT" };
     case "nightReview":
       return { type: "CONFIRM_NIGHT" };
     case "night": {
       const step = s.nightStep!;
       const item = getNightSchedule(s).find((x) => x.step === step)!;
-      if (item.phantom || step === "lovers" || step === "sisters")
+      if (
+        item.phantom ||
+        step === "lovers" ||
+        step === "sisters" ||
+        step === "judge" ||
+        step === "charmed"
+      )
         return { type: "NIGHT_ACTION", step };
+      if (step === "wolfHound")
+        return { type: "NIGHT_ACTION", step, join: rng(2) === 0 };
+      if (step === "actor") {
+        const card = rng(6) === 0 ? null : pick(rng, s.actorCards)!;
+        const aims =
+          card === "seer" ||
+          card === "fox" ||
+          card === "raven" ||
+          card === "bodyguard";
+        return {
+          type: "NIGHT_ACTION",
+          step,
+          card,
+          target: aims ? target(card, item.actorId!) : null,
+        };
+      }
+      if (step === "piper") {
+        const pool = getLegalTargets(s, "piper");
+        const first = pick(rng, pool)!;
+        return {
+          type: "NIGHT_ACTION",
+          step,
+          target: first.id,
+          secondTarget:
+            pick(
+              rng,
+              pool.filter((p) => p.id !== first.id),
+            )?.id ?? null,
+        };
+      }
       if (step === "thief")
         return {
           type: "NIGHT_ACTION",
@@ -160,13 +201,97 @@ function nextAction(s: GameState, rng: Rng): Action {
   }
 }
 
+function must(ok: boolean, text: string) {
+  if (!ok) throw Error(`Regelverstoß: ${text}`);
+}
+/** Gilt nach jedem einzelnen Schritt. */
+function checkStep(s: GameState) {
+  if (s.phase === "night") {
+    const item = getNightSchedule(s).find((x) => x.step === s.nightStep)!;
+    if (!item.phantom && item.actorId)
+      must(
+        s.players.find((p) => p.id === item.actorId)!.alive,
+        `${s.nightStep} ist tot und wird trotzdem gefragt`,
+      );
+  }
+  for (const p of s.players)
+    if (p.deathRecord?.causes.includes("rust"))
+      must(isWolf(s, p), "Rost traf jemanden außerhalb des Rudels");
+  must(new Set(s.charmed).size === s.charmed.length, "doppelt verzaubert");
+  must(
+    !s.charmed.some(
+      (id) => s.players.find((p) => p.id === id)!.role === "piper",
+    ),
+    "Flötenspieler verzaubert sich selbst",
+  );
+  must(s.actorCards.length <= 3, "zu viele Gauklerkarten");
+  if (s.phase === "dayVote")
+    must(
+      s.vote!.candidates.every(
+        (id) => s.players.find((p) => p.id === id)!.alive,
+      ),
+      "Tote stehen zur Wahl",
+    );
+}
+/** Der Sieg muss zu den Überlebenden passen. */
+function checkResult(s: GameState) {
+  const living = alive(s);
+  const { kind, winners } = s.result!;
+  const role = (id: string) => s.players.find((p) => p.id === id)!.role;
+  if (kind === "village") {
+    must(!living.some((p) => isWolf(s, p)), "Dorfsieg trotz lebendem Wolf");
+    must(
+      !s.players.some((p) => isWolf(s, p) && winners.includes(p.id)),
+      "Wolf gewinnt mit dem Dorf",
+    );
+  }
+  if (kind === "wolves") {
+    must(
+      living.some((p) => isWolf(s, p)),
+      "Wolfssieg ohne Wolf",
+    );
+    if (s.config.wolfWin === "last")
+      must(
+        living.every((p) => teamOf(s, p) === "wolves"),
+        "Wolfssieg, obwohl noch andere leben",
+      );
+  }
+  if (kind === "piper")
+    must(
+      winners.length === 1 &&
+        role(winners[0]) === "piper" &&
+        living.some((p) => p.id === winners[0]) &&
+        living.every((p) => p.id === winners[0] || s.charmed.includes(p.id)),
+      "Flötenspieler gewinnt zu früh",
+    );
+  if (kind === "angel")
+    must(
+      s.round <= 1 && role(winners[0]) === "angel" && winners.length === 1,
+      "Engel gewinnt zu spät",
+    );
+  if (kind === "jester")
+    must(role(winners[0]) === "jester", "falscher Jester-Sieg");
+  if (kind === "white")
+    must(
+      living.length === 1 && role(winners[0]) === "whiteWolf",
+      "Weißer Wolf",
+    );
+  if (kind === "lovers")
+    must(
+      living.length === 2 && living.every((p) => s.lovers!.includes(p.id)),
+      "Paarsieg mit weiteren Überlebenden",
+    );
+}
+
 describe("Zufällige vollständige Partien", () => {
   // Jeder Zwischenstand muss speicherbar sein: Sonst hängt der Spieleabend.
   it("Alle Rollen und Hausregeln: kein Fehler, immer speicherbar, immer ein Ende", () => {
     const games = Number(process.env.FUZZ_GAMES ?? 400);
     const kinds = new Map<string, number>(),
       seen = new Map<string, number>();
-    for (let seed = 1; seed <= games; seed++) {
+    // Eigener Bereich je Lauf, damit mehrere Läufe nebeneinander prüfen können.
+    const from = Number(process.env.FUZZ_FROM ?? 0);
+    for (let seed = from + 1; seed <= from + games; seed++) {
       const rng = seededRandom(seed);
       let s = createGame(randomConfig(rng), rng);
       const log: string[] = [];
@@ -185,7 +310,9 @@ describe("Zufällige vollständige Partien", () => {
           s = { ...s, undoHistory: s.undoHistory.slice(-1) };
           parseGame(JSON.stringify(s));
           toPublicView(s);
+          checkStep(s);
         }
+        checkResult(s);
       } catch (e) {
         throw Error(
           `Seed ${seed}, Schritt ${steps}: ${(e as Error).message}\n${JSON.stringify(s.config)}\n${log.slice(-6).join("\n")}`,
@@ -210,10 +337,34 @@ describe("Zufällige vollständige Partien", () => {
         "Sündenbock",
         s.eventLog.some((e) => e.text.includes("Sündenbock")),
       );
+      count(
+        "Wolfshund beim Rudel",
+        s.players.some(
+          (p) => p.role === "wolfHound" && s.converted.includes(p.id),
+        ),
+      );
+      count(
+        "Rostige Klinge",
+        s.players.some((p) => p.deathRecord?.causes.includes("rust")),
+      );
+      count("Richter", s.judgeUsed);
+      count(
+        "Gaukler spielt",
+        s.players.some((p) => p.role === "actor") && s.actorCards.length < 3,
+      );
+      count("Verzaubert", s.charmed.length > 0);
     }
     expect([...kinds.values()].reduce((a, b) => a + b, 0)).toBe(games);
     // Der Test ist nur etwas wert, wenn auch die seltenen Fälle vorkommen.
-    for (const kind of ["village", "wolves", "lovers", "jester", "white"])
+    for (const kind of [
+      "village",
+      "wolves",
+      "lovers",
+      "jester",
+      "white",
+      "piper",
+      "angel",
+    ])
       expect(kinds.get(kind) ?? 0, kind).toBeGreaterThan(0);
     expect([...seen.keys()].sort()).toEqual(
       [
@@ -225,6 +376,11 @@ describe("Zufällige vollständige Partien", () => {
         "Jäger geschossen",
         "Dieb getauscht",
         "Sündenbock",
+        "Wolfshund beim Rudel",
+        "Rostige Klinge",
+        "Richter",
+        "Gaukler spielt",
+        "Verzaubert",
       ].sort(),
     );
     if (process.env.FUZZ_OUT)

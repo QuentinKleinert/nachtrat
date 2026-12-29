@@ -14,8 +14,8 @@ export type PrivateMessage = {
   big?: string;
   text?: string;
   icon?: Role;
-  /** Karten zum Aussuchen, für den Dieb. */
-  cards?: Role[];
+  /** Karten zum Aussuchen, für Dieb und Gaukler. */
+  cards?: { role: Role; text: string; goal?: string }[];
 };
 /** So groß wie möglich, ohne dass ein Wort umbricht oder der Knopf verschwindet. */
 export function bigSize(text: string) {
@@ -52,11 +52,12 @@ export function PrivateScreen({
         )}
         {message.cards && (
           <div className="private-cards">
-            {message.cards.map((role, i) => (
+            {message.cards.map(({ role, text, goal }, i) => (
               <section key={i}>
                 <span>Karte {i + 1}</span>
                 <h2>{roleInfo[role].name}</h2>
-                <p>{roleInfo[role].description}</p>
+                <p>{text}</p>
+                {goal && <p className="card-goal">{goal}</p>}
               </section>
             ))}
           </div>

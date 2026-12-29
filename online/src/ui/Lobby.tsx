@@ -12,7 +12,7 @@ import {
 import type { View } from "../client";
 import type { Settings } from "../../server/types";
 import { roleInfo } from "../content/roles";
-import { specials as roles } from "../game/setup";
+import { onlineSpecials as roles } from "../game/setup";
 type Send = (type: string, payload?: Record<string, unknown>) => Promise<void>;
 export function Lobby({
   v,

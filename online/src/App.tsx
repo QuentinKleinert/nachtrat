@@ -634,6 +634,8 @@ export default function App({
                             lovers: "Das Liebespaar gewinnt.",
                             white: "Der Weiße Werwolf gewinnt allein.",
                             jester: "Der Jester gewinnt.",
+                            piper: "Der Flötenspieler gewinnt allein.",
+                            angel: "Der Engel gewinnt allein.",
                             draw: "Niemand gewinnt.",
                             aborted: "Die Partie wurde beendet.",
                           }[v.public.result.kind]

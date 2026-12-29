@@ -2,9 +2,9 @@
 
 Nachtrat führt eine Werwolfrunde mit 5–18 aktiven Personen durch Rollenverteilung, Nachtaktionen, Abstimmung und Spielende. Beide Oberflächen sind auf Deutsch.
 
-| Spielen | Wer bedient das Spiel? | Wo liegt der Spielstand? |
-| --- | --- | --- |
-| [Nachtrat am Laptop](https://nachtrat.vercel.app) | Eine zusätzliche Person moderiert und führt das Gerät. | Im Browser auf diesem Gerät. Privater JSON-Export und Import sind möglich. |
+| Spielen                                               | Wer bedient das Spiel?                                                                                | Wo liegt der Spielstand?                                                                   |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [Nachtrat am Laptop](https://nachtrat.vercel.app)     | Eine zusätzliche Person moderiert und führt das Gerät.                                                | Im Browser auf diesem Gerät. Privater JSON-Export und Import sind möglich.                 |
 | [Nachtrat Online](https://nachtrat-online.vercel.app) | Alle spielen auf ihren Handys. Wahlweise übernimmt eine zusätzliche Person die Spielleitung am Handy. | Im eigenen Nachtrat-Projekt auf Supabase. Jedes Mitglied erhält seine persönliche Ansicht. |
 
 ## Eine Online-Partie starten
@@ -27,7 +27,7 @@ Nachtrat führt eine Werwolfrunde mit 5–18 aktiven Personen durch Rollenvertei
 
 ## Spielregeln, die beide Oberflächen teilen
 
-**Rollen:** Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter, Jester sowie Dorfältester (übersteht den ersten Wolfsangriff still), Dorfdepp (überlebt die erste Abwahl, verliert dann sein Stimmrecht), Bärenführer (der Bär brummt morgens, wenn ein lebender Sitznachbar ein Wolf ist) und Rabe (markiert nachts eine Person, die in der ersten Runde der nächsten Abstimmung zwei Zusatzstimmen bekommt). Dazu Urwolf (infiziert einmal das Opfer des Rudels, statt es zu töten), Großer böser Wolf (reißt ein zweites Opfer, solange kein Wolf gestorben ist), Weißer Werwolf (spielt allein und darf jede zweite Nacht einen Wolf töten), Wildes Kind (wird zum Wolf, wenn sein Vorbild stirbt), zwei Schwestern (kennen einander), Fuchs (wittert Wölfe unter einer Person und ihren Nachbarn) und Sündenbock (stirbt bei Gleichstand am Tag). Urwolf, Großer böser Wolf und Weißer Werwolf ersetzen normale Wolfskarten; die Wolfszahl bleibt exakt. Infizierte und verwandelte Personen behalten ihre Karte, erfahren den Seitenwechsel privat und erwachen ab der nächsten Nacht mit dem Rudel.
+**Rollen:** Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter, Jester sowie Dorfältester (übersteht den ersten Wolfsangriff still), Dorfdepp (überlebt die erste Abwahl, verliert dann sein Stimmrecht), Bärenführer (der Bär brummt morgens, wenn ein lebender Sitznachbar ein Wolf ist) und Rabe (markiert nachts eine Person, die in der ersten Runde der nächsten Abstimmung zwei Zusatzstimmen bekommt). Dazu Urwolf (infiziert einmal das Opfer des Rudels, statt es zu töten), Großer böser Wolf (reißt ein zweites Opfer, solange kein Wolf gestorben ist), Weißer Werwolf (spielt allein und darf jede zweite Nacht einen Wolf töten), Wildes Kind (wird zum Wolf, wenn sein Vorbild stirbt), zwei Schwestern (kennen einander), Fuchs (wittert Wölfe unter einer Person und ihren Nachbarn) und Sündenbock (stirbt bei Gleichstand am Tag). Nur am Laptop gibt es zusätzlich Flötenspieler, Ritter der rostigen Klinge, Wolfshund, Gaukler, Stotternden Richter, Kleines Mädchen und Engel (`laptopOnly` in `src/game/setup.ts`), dazu die Seherin-Regel „gut oder böse“ und Kartentexte, in denen die Hausregeln der Runde schon eingesetzt sind (`roleCard` in `src/content/roles.ts`). Urwolf, Großer böser Wolf und Weißer Werwolf ersetzen normale Wolfskarten; die Wolfszahl bleibt exakt. Infizierte und verwandelte Personen behalten ihre Karte, erfahren den Seitenwechsel privat und erwachen ab der nächsten Nacht mit dem Rudel.
 
 **Hausregeln:** Stimme des Bürgermeisters (Stichentscheid oder doppelt wie offiziell), Siegbedingung der Wölfe (offiziell erst, wenn nur noch Wölfe leben, oder vorzeitig, sobald das Dorf sie weder per Abstimmung noch durch Gift, Jäger, Rabe oder Bürgermeister-Stichentscheid aufhalten kann), Amor darf sich selbst wählen, Diskussion mit oder ohne Timer, dazu die bisherigen Optionen für Seherin, Liebespaar, Bürgermeister, Rollenaufdeckung und Zufallsauslassung.
 
@@ -37,22 +37,22 @@ Wölfe greifen gemeinsam ein zulässiges Ziel an. Online zählt die Mehrheit der
 
 ## Einstieg in die Codebasis
 
-| Bereich | Verantwortung |
-| --- | --- |
-| `src/game/types.ts`, `setup.ts` | Rollen, Konfiguration, Spielzustände, Kartenzahl, Zufallsauslassung und Verteilung. |
-| `src/game/rules.ts` | Nachtplan, zulässige Ziele, Paare, Tränke, Tod, Wahl, Siegprüfung und öffentliche Laptop-Ansicht. |
-| `src/game/reducer.ts` | Verarbeitet einen bestätigten Spielbefehl. Hier liegen Phasenübergänge und Ressourcenverbrauch. |
-| `src/content/roles.ts` | Deutsche Rollenkarten und öffentliche Aufrufe. |
-| `src/ui/`, `src/storage/` | Laptop-Einrichtung, private Rollenübergabe, Moderation und validierte lokale Speicherung. |
-| `online/src/game/`, `online/src/content/` | Kurze Re-Exporte aus der gemeinsamen Quelle im Hauptverzeichnis. |
-| `online/src/App.tsx`, `online/src/ui/` | Raum, privater Bereich, geräteübergreifende Moderation, Stimmzettel und Ergebnis. |
-| `online/src/client.ts`, `seats.ts`, `ui/DeviceGate.tsx` | Gastanmeldung, aktueller Spielstand, Wiederverbindung und PIN-geschützte Plätze. |
-| `online/api/game.ts`, `online/server/proxy.ts` | Vercel-HTTP-Endpunkt. Leitet Anfragen mit dem Zugang der jeweiligen Person an Supabase weiter. |
-| `online/server/http.ts`, `service.ts`, `repository.ts` | Authentifizierung, Mitgliedschaft, Befehlsquittungen, Wiederherstellung und Datenbankzugriff. |
-| `online/server/model.ts`, `views.ts` | Verbindet persönliche Eingaben mit der gemeinsamen Engine. Erzeugt getrennte öffentliche, persönliche und moderierte Ansichten. |
-| `online/supabase/migrations/` | Privates Raumschema, Zugriffsschutz, atomare Speicherung, Fristen, Änderungsbenachrichtigungen und Bereinigung. |
-| `online/scripts/bundle-edge.mjs` | Baut aus dem Servercode die ausführbare Supabase-Funktion. |
-| `online/server/local.ts` | Nur für die Entwicklung: Server, PGlite-Datenbank und Gast-Anmeldung vollständig lokal. Wird nicht gebündelt. |
+| Bereich                                                 | Verantwortung                                                                                                                   |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `src/game/types.ts`, `setup.ts`                         | Rollen, Konfiguration, Spielzustände, Kartenzahl, Zufallsauslassung und Verteilung.                                             |
+| `src/game/rules.ts`                                     | Nachtplan, zulässige Ziele, Paare, Tränke, Tod, Wahl, Siegprüfung und öffentliche Laptop-Ansicht.                               |
+| `src/game/reducer.ts`                                   | Verarbeitet einen bestätigten Spielbefehl. Hier liegen Phasenübergänge und Ressourcenverbrauch.                                 |
+| `src/content/roles.ts`                                  | Deutsche Rollenkarten und öffentliche Aufrufe.                                                                                  |
+| `src/ui/`, `src/storage/`                               | Laptop-Einrichtung, private Rollenübergabe, Moderation und validierte lokale Speicherung.                                       |
+| `online/src/game/`, `online/src/content/`               | Kurze Re-Exporte aus der gemeinsamen Quelle im Hauptverzeichnis.                                                                |
+| `online/src/App.tsx`, `online/src/ui/`                  | Raum, privater Bereich, geräteübergreifende Moderation, Stimmzettel und Ergebnis.                                               |
+| `online/src/client.ts`, `seats.ts`, `ui/DeviceGate.tsx` | Gastanmeldung, aktueller Spielstand, Wiederverbindung und PIN-geschützte Plätze.                                                |
+| `online/api/game.ts`, `online/server/proxy.ts`          | Vercel-HTTP-Endpunkt. Leitet Anfragen mit dem Zugang der jeweiligen Person an Supabase weiter.                                  |
+| `online/server/http.ts`, `service.ts`, `repository.ts`  | Authentifizierung, Mitgliedschaft, Befehlsquittungen, Wiederherstellung und Datenbankzugriff.                                   |
+| `online/server/model.ts`, `views.ts`                    | Verbindet persönliche Eingaben mit der gemeinsamen Engine. Erzeugt getrennte öffentliche, persönliche und moderierte Ansichten. |
+| `online/supabase/migrations/`                           | Privates Raumschema, Zugriffsschutz, atomare Speicherung, Fristen, Änderungsbenachrichtigungen und Bereinigung.                 |
+| `online/scripts/bundle-edge.mjs`                        | Baut aus dem Servercode die ausführbare Supabase-Funktion.                                                                      |
+| `online/server/local.ts`                                | Nur für die Entwicklung: Server, PGlite-Datenbank und Gast-Anmeldung vollständig lokal. Wird nicht gebündelt.                   |
 
 ### Eine Regel ändern
 

@@ -7,7 +7,7 @@ import type {
   VoteState,
   NightDraft,
 } from "./types";
-import { createDeal, cryptoRandom } from "./setup";
+import { createDeal, cryptoRandom, startsWithDay } from "./setup";
 import {
   alive,
   actor,
@@ -35,6 +35,7 @@ export const emptyNight = (): NightDraft => ({
   bigWolfTarget: null,
   whiteTarget: null,
   foxTarget: null,
+  piperTargets: [],
 });
 export function createGame(
   config: Config,
@@ -85,6 +86,13 @@ export function createGame(
     infectUsed: false,
     foxPower: true,
     wildModel: null,
+    charmed: [],
+    rustTarget: null,
+    actorCards: deal.actorCards,
+    actorRole: null,
+    judgeUsed: false,
+    dayVotes: 0,
+    angelActive: true,
     news: null,
     eventLog: [{ text: "Die Karten wurden verdeckt gemischt.", round: 0 }],
     processedActionIds: [],
@@ -124,7 +132,16 @@ function beginVote(
     returnPhase,
   };
   s.phase = kind === "mayor" ? "mayorElection" : "dayVote";
+  if (kind === "day") s.dayVotes++;
 }
+/** Der Richter ruft nach einer Abstimmung sofort eine zweite aus, einmal pro Partie. */
+export const canJudge = (s: GameCore) =>
+  s.phase === "nightIntro" &&
+  // Sein Zeichen vereinbart er erst in der ersten Nacht.
+  s.round > 0 &&
+  s.dayVotes > 0 &&
+  !s.judgeUsed &&
+  !!actor(s, "judge");
 function endVote(s: GameCore, target: string | null) {
   if (s.vote?.kind === "mayor") {
     s.mayorId = target;
@@ -212,8 +229,11 @@ function finish(s: GameCore) {
     deaths: [...r.deaths],
     spared: r.spared,
   };
+  const angel = r.angelWinner;
   s.resolution = null;
-  s.result = evaluateVictory(s, jester);
+  // Nach der ersten Nacht ist der Engel ein gewöhnlicher Dorfbewohner.
+  if (r.source === "night") s.angelActive = false;
+  s.result = evaluateVictory(s, jester, angel);
   s.phase = s.result ? "gameOver" : s.deadMayorId ? "succession" : dest;
   if (s.phase === "succession")
     s.vote = {
@@ -262,8 +282,9 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       requirePhase(s, "deal");
       s.dealIndex++;
       if (s.dealIndex === s.players.length) {
-        if (s.config.mayorEnabled) beginVote(s, "mayor");
-        else s.phase = "nightIntro";
+        const first = startsWithDay(s.config) ? "dayDiscussion" : "nightIntro";
+        if (s.config.mayorEnabled) beginVote(s, "mayor", first);
+        else s.phase = first;
       }
       break;
     case "ELECT_MAYOR":
@@ -279,6 +300,8 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       s.bearGrowl = null;
       s.ravenMark = null;
       s.newlyConverted = [];
+      s.actorRole = null;
+      s.dayVotes = 0;
       s.nightStep = nextNightStep(s);
       s.phase = s.nightStep ? "night" : "nightReview";
       s.lastVote = [];
@@ -343,6 +366,43 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             // Findet der Fuchs keinen Wolf, verliert er seine Spürnase.
             if (c.target && !foxInformation(s, c.target)) s.foxPower = false;
             break;
+          case "wolfHound":
+            if (c.join) s.converted = [...s.converted, a!.id];
+            break;
+          case "judge":
+          case "charmed":
+            break;
+          case "actor": {
+            const card = c.card ?? null;
+            if (!card) break;
+            if (!s.actorCards.includes(card))
+              throw Error("Diese Karte hat der Gaukler nicht mehr.");
+            s.actorCards = s.actorCards.filter((r) => r !== card);
+            s.actorRole = card;
+            // Sofort wirkende Karten spielt er gleich in diesem Schritt aus.
+            if (card === "seer" || card === "fox")
+              legal(s, card, c.target, a!.id);
+            if (card === "bodyguard") {
+              legal(s, "bodyguard", c.target);
+              s.nightDraft.guardTarget = c.target ?? null;
+            }
+            if (card === "raven") {
+              legal(s, "raven", c.target, a!.id);
+              s.nightDraft.ravenTarget = c.target ?? null;
+            }
+            break;
+          }
+          case "piper": {
+            const chosen = [c.target, c.secondTarget].filter(
+              (id): id is string => !!id,
+            );
+            chosen.forEach((id) => legal(s, "piper", id));
+            if (new Set(chosen).size !== chosen.length)
+              throw Error("Verzaubere zwei verschiedene Personen.");
+            s.nightDraft.piperTargets = chosen;
+            s.charmed = [...s.charmed, ...chosen];
+            break;
+          }
           case "urwolf":
             if (c.infect && (!s.nightDraft.wolfTarget || s.infectUsed))
               throw Error("Ohne Rudelopfer kann der Urwolf nicht infizieren.");
@@ -380,6 +440,7 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       s.guardPreviousTarget = r.guardPreviousTarget;
       s.elderHit = r.elderHit;
       s.infectUsed = r.infectUsed;
+      s.rustTarget = null;
       if (r.converted) {
         s.converted = [...s.converted, r.converted];
         s.newlyConverted = [...s.newlyConverted, r.converted];
@@ -410,6 +471,15 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       requirePhase(s, "dayDiscussion");
       s.timer.endsAt = null;
       s.timer.remaining = 0;
+      beginVote(s, "day");
+      break;
+    case "SECOND_VOTE":
+      if (!canJudge(s)) throw Error("Der Richter kann das jetzt nicht.");
+      s.judgeUsed = true;
+      s.eventLog.push({
+        text: "Der Stotternde Richter hat eine zweite Abstimmung ausgerufen.",
+        round: s.round,
+      });
       beginVote(s, "day");
       break;
     case "SUBMIT_VOTES": {
