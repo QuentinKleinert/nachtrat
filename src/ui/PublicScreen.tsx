@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun, LockKeyhole, Crown, PawPrint, Bird } from "lucide-react";
-import type { PublicView } from "../game/rules";
+import type { PublicView } from "../laptop/game";
 import { Brand, Eyebrow, Landscape } from "./common";
 export function TimerDisplay({
   timer,
@@ -35,6 +35,21 @@ export function PublicScreen({
 }) {
   const night = ["night", "nightIntro", "nightReview"].includes(view.phase);
   const resolution = view.phase === "resolution";
+  const vote = view.vote;
+  const votingTitle =
+    view.phase === "mayorDecision"
+      ? "Der Bürgermeister entscheidet."
+      : vote?.runoff
+        ? view.phase === "mayorElection"
+          ? "Stichwahl zum Bürgermeister"
+          : "Stichwahl im Dorf"
+        : view.phase === "mayorElection"
+          ? "Wer führt euren Dorfrat?"
+          : "Das Dorf stimmt ab.";
+  const showMorning =
+    !night &&
+    !view.result &&
+    (view.morning.bearGrowl || view.morning.ravenMark);
   return (
     <div className="public-shell">
       <header className="topbar">
@@ -47,16 +62,52 @@ export function PublicScreen({
       <main className="public-main">
         <Eyebrow>
           Gemeinsam im Dorf ·{" "}
-          {night
-            ? `Nacht ${view.phase === "nightIntro" ? view.round + 1 : view.round}`
-            : `Tag ${view.day}`}
+          {view.result
+            ? "Spielende"
+            : night
+              ? `Nacht ${view.phase === "nightIntro" ? view.round + 1 : view.round}`
+              : `Tag ${view.day}`}
         </Eyebrow>
-        {night ? (
+        {view.result ? (
+          <>
+            <Crown size={48} className="gold" />
+            <h1>{view.result.title}</h1>
+            {view.result.winners.length > 0 && (
+              <p className="winner-names">{view.result.winners.join(" · ")}</p>
+            )}
+          </>
+        ) : vote ? (
+          <>
+            <Sun className="gold" size={42} />
+            <h1>{votingTitle}</h1>
+            <p className="lead">
+              {view.phase === "mayorDecision"
+                ? "Diese Personen liegen gleichauf."
+                : vote.runoff
+                  ? "Wählt nur unter den folgenden Personen oder enthaltet euch."
+                  : "Zeigt gleichzeitig auf eine Person oder enthaltet euch."}
+            </p>
+            <div className="chips public-players public-candidates">
+              {vote.candidates.map((name) => (
+                <span key={name}>{name}</span>
+              ))}
+            </div>
+          </>
+        ) : view.phase === "succession" ? (
+          <>
+            <Crown className="gold" size={42} />
+            <h1>Das Amt wird weitergegeben.</h1>
+            <p className="lead">Wer übernimmt das Bürgermeisteramt?</p>
+          </>
+        ) : night ? (
           <>
             <Moon className="public-moon" size={55} strokeWidth={1} />
             <h1>Das Dorf schläft.</h1>
             <p className="lead public-call">
-              {view.nightCall ?? "Alle schließen die Augen. Die Nacht beginnt."}
+              {view.nightCall ??
+                (view.phase === "nightReview"
+                  ? "Das Dorf schläft noch. Bitte lasst die Augen geschlossen."
+                  : "Alle schließen die Augen. Die Nacht beginnt.")}
             </p>
             <Landscape compact />
           </>
@@ -100,7 +151,7 @@ export function PublicScreen({
             </p>
           </>
         )}
-        {!night && (view.morning.bearGrowl || view.morning.ravenMark) && (
+        {showMorning && (
           <div className="morning-news">
             {view.morning.bearGrowl && (
               <p>
@@ -110,33 +161,41 @@ export function PublicScreen({
             {view.morning.ravenMark && (
               <p>
                 <Bird size={18} /> Der Rabe hat {view.morning.ravenMark}{" "}
-                markiert: 2 Zusatzstimmen bei der nächsten Abstimmung.
+                markiert. Das zählt als zwei Stimmen im ersten Wahlgang der
+                Tagesabstimmung.
               </p>
             )}
           </div>
         )}
-        {!night && (
+        {!night && !view.result && (
           <>
-            <div className="chips public-players">
-              {view.players
-                .filter((p) => p.alive)
-                .map((p) => (
-                  <span key={p.id}>
-                    {p.mayor && <Crown size={16} />} {p.name}
-                    {p.silenced && " · ohne Stimme"}
-                  </span>
-                ))}
-            </div>
-            {view.lastVote.length > 0 && (
-              <section className="public-tally">
-                <h2>Bestätigte Stimmen</h2>
-                {view.lastVote.map((v) => (
-                  <span key={v.name}>
-                    {v.name} <b>{v.count}</b>
-                  </span>
-                ))}
-              </section>
+            {!vote && (
+              <div className="chips public-players">
+                {view.players
+                  .filter((p) => p.alive)
+                  .map((p) => (
+                    <span key={p.id}>
+                      {p.mayor && <Crown size={16} />} {p.name}
+                      {p.silenced && " · ohne Stimme"}
+                    </span>
+                  ))}
+              </div>
             )}
+            {view.lastVote.length > 0 &&
+              (!vote || vote.runoff || view.phase === "mayorDecision") && (
+                <section className="public-tally">
+                  <h2>
+                    {vote?.runoff
+                      ? "Stimmen aus dem ersten Wahlgang"
+                      : "Bestätigte Stimmen"}
+                  </h2>
+                  {view.lastVote.map((v) => (
+                    <span key={v.name}>
+                      {v.name} <b>{v.count}</b>
+                    </span>
+                  ))}
+                </section>
+              )}
           </>
         )}
       </main>

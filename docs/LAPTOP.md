@@ -7,16 +7,15 @@ Eine vollständig lokale, deutsche Werwolf-App für **5–18 aktive Personen plu
 1. **Neue Partie beginnen.** Spielerzahl und optional Moderatorname/PIN einstellen. Der Moderator spielt nicht mit.
 2. Namen in Sitzreihenfolge eingeben oder zeilenweise einfügen. Die Voreinstellung für acht Aktive ist: zwei Wölfe, Seherin/Hexe/Jäger als möglicher Pool, davon genau eine Rolle geheim entfernen. Freie Plätze werden Dorfbewohner.
 3. Hausregeln gemeinsam lesen und **Verbindlich mischen & starten** wählen. Das Gerät reihum geben, zwei Klicks pro Person: **Ich bin … · Karte ansehen → Verstanden · verdecken & weitergeben**. Die Karte bleibt offen, bis die Person sie selbst verdeckt. Beide Knöpfe sind kurz gesperrt, damit ein Doppelklick nicht die Karte der nächsten Person zeigt. Beim Fensterwechsel verdeckt sich die Karte automatisch und lässt sich wieder ansehen. Der Text auf der Karte gilt genau für diese Partie: Siegregel der Wölfe, Wissen der Seherin, Regeln für Amor und das Liebespaar sind schon eingesetzt.
-4. Gerät zurück an den Moderator. Optional Bürgermeister wählen. Den angezeigten Nachtaufrufen folgen: Namen antippen, bestätigen, fertig. Jede Entscheidung lässt sich mit „Rückgängig“ zurücknehmen; direkt nach einem Schritt ist der Knopf kurz gesperrt, damit ein Doppelklick nichts überspringt. Was einer wachen Person gezeigt wird (Rolle für die Seherin, Opfer für die Hexe und so weiter), erscheint bildschirmfüllend groß und enthält nur ihre Information. Zum Zeigen an alle stets **Öffentliche Ansicht** verwenden.
-5. Nach **Morgen auswerten** nur die Todesansage vorlesen. Jägerschüsse vollständig bearbeiten. Tagsüber diskutieren (mit oder ohne Timer) und anschließend abstimmen. Standard ist **Hände zählen**: Alle zeigen gleichzeitig, der Moderator tippt je erhobene Hand auf die Karte der Person. Ist es eindeutig, reicht ein Tipp. Das Ergebnis steht sofort daneben. Wer es genau braucht, wechselt zu **Einzeln erfassen**. Rabenstimmen und die doppelte Bürgermeisterstimme werden automatisch addiert. Die App erledigt Stichwahlen, Todesfolgen, Amtsnachfolge und Siegprüfung.
+4. Gerät zurück an den Moderator. Optional Bürgermeister wählen. Den angezeigten Nachtaufrufen folgen, Namen antippen und bestätigen. Die private Einzelansicht zeigt nur die Information für die jeweilige Person. **Verbergen & zum Moderator** und die Escape-Taste führen zur Übergabe. Drehe das Gerät zu dir und entsperre es, gegebenenfalls mit der PIN. Ein bereits vorgelesener Aufruf wiederholt sich dabei nicht.
+5. Nach **Morgen auswerten** die privaten Hinweise einzeln zeigen und nur die öffentliche Ansage vorlesen. Nach Jägerschüssen auf weitere Hinweise achten, etwa wenn das Vorbild des Wilden Kindes stirbt. Verwende **Öffentliche Ansicht** oder **Öffentlich zeigen**, sobald alle mitlesen dürfen.
+6. Tagsüber diskutieren und abstimmen. Bei **Hände zählen** zeigen alle gleichzeitig auf eine Person. Tippe für jede Hand einmal auf die passende Karte. Zähle die Hand des Bürgermeisters mit und gib bei doppeltem Stimmrecht zusätzlich sein Ziel oder seine Enthaltung an. Die App addiert die zweite Stimme und die Rabenstimmen. Gerade bei Zusatzstimmen müssen alle Hände erfasst werden. Nur bei **Einzeln erfassen** prüft die App für jede Person, ob sie für sich oder ihren Partner gestimmt hat.
 
-**Nächste Runde:** Am Ende startet **Sofort nochmal, alles gleich** ohne Rückfrage mit denselben Leuten, Rollen und Regeln, direkt mit der ersten Karte. **Gleiche Namen, Rollen anpassen** öffnet vorher die Einrichtung.
+**Spielende und nächste Runde** — Die öffentliche Ansicht zeigt das Ergebnis und die Gewinner. Die Spielleitung kann Rollen und Verlauf separat aufdecken oder ein versehentlich bestätigtes Ende zurücknehmen. **Sofort nochmal, alles gleich** mischt direkt neu. **Gleiche Namen, Rollen anpassen** behält Rollen und Hausregeln auch bei einer geänderten Gruppengröße. Die Wolfszahl wird bei Bedarf auf das erlaubte Maximum begrenzt. Prüfe vor dem Start, ob die Karten noch zur Gruppengröße passen.
 
-**Versprochen:** Kein Sieg nur wegen Wolfsgleichzahl. Keine zweite Abbuchung derselben Nacht. Keine toten Personen in regulären Zielauswahlen.
+**Bei einem Fehler** — „Rückgängig“ stellt den Zustand vor der letzten bestätigten Aktion einschließlich Ressourcen und Folgeaufgaben wieder her. Um ein früheres Wolfsziel zu korrigieren, bis zu diesem Schritt zurückgehen. Dabei werden spätere Entscheidungen verworfen. Bereits gezeigte Informationen bleiben den Beteiligten bekannt.
 
-**Bei einem Fehler:** „Rückgängig“ stellt den letzten bestätigten Zustand einschließlich Ressourcen und Folgeaufgaben wieder her. Um ein früheres Wolfsziel zu korrigieren, bis zu diesem Schritt zurückgehen: Die spätere Hexenentscheidung wird verworfen. Bereits gehörte Informationen kann Rückgängig natürlich nicht ungeschehen machen.
-
-**Unterbrechen:** Nach jedem bestätigten Schritt wird lokal gespeichert. Neu laden, „Partie fortsetzen“ und als Moderator öffnen. Unbestätigte Auswahlentwürfe werden nicht gespeichert. Der Diskussionstimer speichert eine Ablaufzeit, nicht nur einen Zähler.
+**Unterbrechen** — Nach jedem bestätigten Schritt wird lokal gespeichert. Nach dem Neuladen „Partie fortsetzen“ und als Moderator öffnen. Unbestätigte Eingaben bleiben beim Wechsel zur privaten Karte, zur öffentlichen Ansicht oder zur PIN-Abfrage erhalten. Neuladen oder ein Wechsel des steuernden Tabs verwirft diese Entwürfe. Der Diskussionstimer speichert eine Ablaufzeit.
 
 ## Lokal starten
 
@@ -60,10 +59,10 @@ Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwä
 - **Dorfältester:** Der erste Wolfsangriff, der ihn wirklich trifft (nicht geschützt, nicht geheilt), tötet ihn nicht. Niemand erfährt davon. Gift, Jägerschuss und Abstimmung wirken sofort.
 - **Dorfdepp:** Wird er am Tag abgewählt, wird er enttarnt und lebt weiter, darf aber nicht mehr abstimmen und verliert ein Bürgermeisteramt (er bestimmt dann einen Nachfolger). Beim zweiten Mal scheidet er aus.
 - **Bärenführer:** Am Morgen brummt der Bär öffentlich, wenn einer der beiden nächsten lebenden Sitznachbarn ein Werwolf ist.
-- **Rabe:** Wacht als Letztes auf und markiert eine andere Person. Die Markierung wird am Morgen genannt und bringt in der ersten Runde der nächsten Abstimmung zwei Zusatzstimmen.
-- **Urwolf:** Erwacht nach dem Rudel und darf einmal pro Partie das Opfer infizieren statt töten. Das Opfer überlebt, behält seine Karte und Fähigkeit und gehört ab dann zum Rudel. Schützt der Leibwächter das Opfer, scheitert die Infektion. Die Hexe sieht bei einer Infektion kein Opfer. Der Moderator sieht am Morgen einen privaten Hinweis zum Zeigen.
-- **Großer böser Wolf:** Reißt nach dem Rudel ein zweites Opfer, solange noch kein Mitglied des Rudels gestorben ist. Der Leibwächter schützt auch davor, die Hexe heilt nur das Opfer des Rudels.
-- **Weißer Werwolf:** Jagt mit dem Rudel, spielt aber allein. In jeder geraden Nacht darf er zusätzlich einen anderen Wolf töten. Er gewinnt nur als letzter Überlebender; solange er lebt, gewinnen weder Rudel noch Dorf.
+- **Rabe** — Erwacht nach der Hexe und vor dem Flötenspieler, sofern beide im Spiel sind. Die Markierung bringt der markierten Person im ersten Wahlgang der Tagesabstimmung zwei Zusatzstimmen. Das gilt auch, wenn der Rabe in derselben Nacht stirbt. In der Stichwahl entfallen die Zusatzstimmen.
+- **Urwolf:** Erwacht nach dem Rudel und darf einmal pro Partie das Opfer infizieren statt töten. Das Opfer überlebt diesen Angriff und gehört ab dann zum Rudel. Die Karte bleibt erhalten. Der Flötenspieler verzaubert danach niemanden mehr und bisherige Soloziele entfallen. Unabhängige Todesursachen wie Gift wirken weiterhin. Schützt der Leibwächter das Opfer, scheitert die Infektion. Die Hexe sieht bei einer Infektion kein Opfer. Der Moderator sieht am Morgen einen privaten Hinweis zum Zeigen.
+- **Großer böser Wolf:** Darf nach dem Rudel eine andere Person als zweites Opfer reißen, solange noch kein Mitglied des Rudels gestorben ist. Der Leibwächter schützt auch davor, die Hexe heilt nur das Opfer des Rudels.
+- **Weißer Werwolf:** Jagt mit dem Rudel, spielt aber allein. In jeder geraden Nacht darf er zusätzlich einen anderen Wolf töten. Der eigene Liebespartner ist geschützt. Der Weiße Werwolf gewinnt allein als letzter Überlebender, solange kein eigenständiges Paarziel gilt.
 - **Wildes Kind:** Wählt in der ersten Nacht ein Vorbild. Stirbt es, wird das Kind heimlich zum Wolf.
 - **Schwestern:** Zwei Karten. In der ersten Nacht erkennen sie einander.
 - **Fuchs:** Erfährt, ob eine Person oder einer ihrer beiden nächsten lebenden Sitznachbarn zum Rudel gehört. Bei „Nein“ verliert er seine Fähigkeit.
@@ -89,7 +88,7 @@ Eine Todesauflösung ist ein gespeicherter Zustand: primäre Opfer gleichzeitig 
 8. Alle Lebenden gehören dem normalen Wolfteam an → Wölfe gewinnen.
 9. Ausschließlich ein neutraler Jester lebt → Unentschieden.
 10. Leben nur noch die beiden Partner eines verbundenen, gemischten Liebespaars (Modus „Nur verbunden“) → Unentschieden, weil keiner den anderen ausschalten darf.
-11. Nur mit der Hausregel „Sobald das Dorf sie nicht mehr aufhalten kann“: Die Wölfe haben mindestens so viele Stimmen wie der Rest, kein gemischtes Liebespaar und kein Weißer Werwolf lebt, und weder eine Hexe mit Gifttrank, ein Jäger mit offenem Schuss, ein Rabe, ein Ritter, ein Flötenspieler, ein Gaukler mit Karten noch ein Bürgermeister-Stichentscheid des Dorfes kann das drehen → Wölfe gewinnen vorzeitig.
+11. Nur mit der Hausregel „Sobald das Dorf sie nicht mehr aufhalten kann“: Die Wölfe haben mindestens so viele Stimmen wie der Rest, kein gemischtes Liebespaar und kein Weißer Werwolf lebt, und weder eine Hexe mit Gifttrank, ein Jäger mit offenem Schuss, ein Rabe, ein Ritter, ein Flötenspieler, ein Gaukler mit Karten noch ein Bürgermeister-Stichentscheid des Dorfes kann das drehen → Wölfe gewinnen vorzeitig. Bei einer offenen Amtsnachfolge und verbliebenen Gegnern wird der vorzeitige Sieg erst nach der Übergabe geprüft. Bei einer aktiven Rabenmarkierung gegen das Rudel wird die Tageswahl ausgespielt.
 12. Sonst weiter spielen. Mit der offiziellen Regel ist **Wölfe ≥ andere Personen kein Siegkriterium.**
 
 Verstorbene Dorf-/Wolfteammitglieder gewinnen mit. Ein Wolf im eigenständigen Paar-Team bleibt für Nacht und Seherin Wolf, ist aber nicht mehr im normalen Wolf-Siegteam. Jester im eigenständigen Paar-Team hat kein Soloziel; im Modus „Nur verbunden“ bleibt sein Abstimmungssieg erhalten.
@@ -109,11 +108,12 @@ Der Dieb erhält zwei kontrollierte Reservekarten ohne Wolf/Dieb. Alle Wölfe un
 - Manuelle Korrekturen sind an sicheren Grenzen vor einer Nacht oder in der Diskussion möglich und haben die Ursache `moderator_correction`. Für andere Fehler erst Rückgängig verwenden. Ein manueller Abbruch ist klar als solcher markiert.
 - Optionaler Vorleseton nutzt die Browser-Sprachausgabe nur nach Klick, ausschließlich für neutrale öffentliche Aufrufe. Abschaltbar im Moderator-Menü; bei fehlender Sprachunterstützung bleibt alles per Text nutzbar.
 - Keine installierbare PWA und kein Offline-Service-Worker. Bereits geladene Spiele brauchen keine Netzwerkaufrufe; für erneutes Öffnen ohne Internet den lokalen Server verwenden.
-- Browserprüfung erfolgte mit Chrome, 1366×768 und 390×844. Safari/Firefox wurden nicht separat getestet; benötigt werden Web Locks und BroadcastChannel.
+- Browserprüfungen liefen in Chrome und WebKit mit Laptop- und Handyfenstern. Safari auf einem echten Mobilgerät und Firefox wurden nicht separat getestet. Die App benötigt Web Locks und BroadcastChannel.
 
 ## Aufbau
 
 - `src/game/`: reine Engine, Typen, Setup, Verteilung, Ziele, Nacht, Todesketten, Stimmen, Sieg, Command-Reducer; keine React-/DOM-/Speicherabhängigkeit.
+- `src/laptop/` ergänzt die gemeinsamen Regeln und Kartentexte ausschließlich für die App am Moderatorgerät.
 - `src/content/`: zentrale deutsche Rollenhilfen und Aufrufe.
 - `src/storage/`: Schema, Konsistenzprüfung, Revisionsschutz, JSON-Dateien.
 - `src/ui/`: Einrichtung, geheime Übergabe, Nacht/Tag, Moderator, öffentliche Ansicht, Dialoge und Ergebnis.

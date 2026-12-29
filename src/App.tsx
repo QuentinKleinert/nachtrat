@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -11,8 +17,12 @@ import {
   AlertCircle,
 } from "lucide-react";
 import type { Action, Config, GameState } from "./game/types";
-import { createGame, reduceCommand } from "./game/reducer";
-import { toPublicView } from "./game/rules";
+import { createGame } from "./game/reducer";
+import { applyAction, toPublicView } from "./laptop/game";
+import { DraftProvider } from "./ui/Drafts";
+import { autoRead } from "./ui/NightStep";
+import { calls } from "./content/roles";
+import { useArmed } from "./ui/Pick";
 import {
   readGame,
   saveGame,
@@ -27,8 +37,17 @@ import { ModeratorScreen, ResultScreen } from "./ui/ModeratorScreen";
 import type { ShowPrivate } from "./ui/ModeratorScreen";
 import { PublicScreen } from "./ui/PublicScreen";
 import { PrivateScreen } from "./ui/PrivateScreen";
-import { keepScreenOn } from "./ui/voice";
-import { roleCard } from "./content/roles";
+import { keepScreenOn, speak, stopSpeaking } from "./ui/voice";
+import { roleCard } from "./laptop/cards";
+
+function UnlockButton({ onClick }: { onClick: () => void }) {
+  const armed = useArmed();
+  return (
+    <button className="primary full" disabled={!armed} onClick={onClick}>
+      Ich bin der Moderator <ArrowRight size={18} />
+    </button>
+  );
+}
 export default function App() {
   const [loaded] = useState(readGame);
   const [game, setGame] = useState<GameState | null>(loaded.game);
@@ -37,7 +56,7 @@ export default function App() {
   const [screen, setScreen] = useState<"home" | "setup" | "game">("home");
   const [initial, setInitial] = useState<Config>();
   const [error, setError] = useState<string | null>(loaded.error);
-  const [rawError, setRawError] = useState(loaded.raw);
+  const [rawError, setRawError] = useState(loaded.error ? loaded.raw : null);
   const [unlocked, setUnlocked] = useState(false);
   const [publicMode, setPublicMode] = useState(false);
   const [pin, setPin] = useState("");
@@ -88,6 +107,7 @@ export default function App() {
         const next = readGame();
         setGame(next.game);
         setError(next.error);
+        setRawError(next.error ? next.raw : null);
         setUnlocked(false);
         setPrivateCard(null);
       }
@@ -142,6 +162,46 @@ export default function App() {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [privateCard]);
+  const lastCall = useRef("");
+  useEffect(() => {
+    if (
+      !ownsLock ||
+      !unlocked ||
+      publicMode ||
+      privateCard ||
+      screen !== "game" ||
+      game?.phase !== "night" ||
+      !game.nightStep
+    )
+      return;
+    const key = [game.gameId, game.round, game.nightStep, game.revision].join(
+      "/",
+    );
+    if (lastCall.current === key) return;
+    lastCall.current = key;
+    if (autoRead()) {
+      stopSpeaking();
+      speak(calls[game.nightStep]);
+    }
+  }, [game, ownsLock, unlocked, publicMode, privateCard, screen]);
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [
+    screen,
+    privateCard,
+    publicMode,
+    unlocked,
+    game?.gameId,
+    game?.phase,
+    game?.round,
+    game?.nightStep,
+    game?.dealIndex,
+    game?.vote?.runoff,
+    game?.resolution?.announced,
+    game?.resolution?.hunters[0],
+  ]);
+
   const send = useCallback(
     (a: Action) => {
       const old = current.current;
@@ -151,22 +211,7 @@ export default function App() {
       }
       try {
         if (game?.revision !== old.revision) return false;
-        let next = reduceCommand(old, {
-          ...a,
-          actionId: crypto.randomUUID(),
-          revision: old.revision,
-        });
-        // Ohne offenen Jägerschuss ist nach der Ansage nichts mehr zu tun.
-        // Rückgängig führt in einem Schritt zurück vor die Ansage.
-        if (a.type === "ANNOUNCE" && !next.resolution!.hunters.length)
-          next = {
-            ...reduceCommand(next, {
-              type: "FINISH_RESOLUTION",
-              actionId: crypto.randomUUID(),
-              revision: next.revision,
-            }),
-            undoHistory: next.undoHistory,
-          };
+        const next = applyAction(old, a);
         saveGame(next, old);
         current.current = next;
         setGame(next);
@@ -193,6 +238,7 @@ export default function App() {
       setPublicMode(false);
       setScreen("game");
       setError(null);
+      setRawError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Start fehlgeschlagen.");
     }
@@ -250,7 +296,11 @@ export default function App() {
     content = (
       <PrivateScreen
         message={privateCard}
-        onHide={() => setPrivateCard(null)}
+        onHide={() => {
+          setPrivateCard(null);
+          setPin("");
+          setUnlocked(false);
+        }}
       />
     );
   } else if (screen === "setup")
@@ -319,10 +369,7 @@ export default function App() {
                 />
               </label>
             )}
-            <button className="primary full" onClick={unlock}>
-              Ich bin der Moderator
-              <ArrowRight size={18} />
-            </button>
+            <UnlockButton onClick={unlock} />
             <button className="text-button" onClick={() => setPublicMode(true)}>
               Öffentliche Ansicht öffnen
             </button>
@@ -333,6 +380,11 @@ export default function App() {
       content = (
         <ResultScreen
           s={game}
+          send={send}
+          onPublic={() => {
+            setPublicMode(true);
+            setUnlocked(false);
+          }}
           onRematch={() => start(game.config)}
           onNew={() => newGame(true)}
           onHome={() => setScreen("home")}
@@ -484,7 +536,11 @@ export default function App() {
     );
   return (
     <>
-      {content}
+      <DraftProvider
+        step={[screen, ownsLock, game?.gameId, game?.revision].join("/")}
+      >
+        {content}
+      </DraftProvider>
       <input
         ref={file}
         type="file"

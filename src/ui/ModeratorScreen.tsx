@@ -30,7 +30,6 @@ import type { Action, GameState, NightStep, Player } from "../game/types";
 import {
   alive,
   dayNumber,
-  getLegalTargets,
   getNightSchedule,
   isWolf,
   pairTeam,
@@ -38,6 +37,8 @@ import {
   teamOf,
   voters,
 } from "../game/rules";
+import { getLegalTargets, victoryTitles } from "../laptop/game";
+import { useDraft } from "./Drafts";
 import { canJudge } from "../game/reducer";
 import { roleInfo, nightNames, seerModes } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
@@ -349,7 +350,11 @@ export function ModeratorScreen({
                   )}
                   {s.nightDraft.infect && (
                     <div>
-                      <span>Urwolf infiziert</span>
+                      <span>
+                        {s.nightDraft.wolfTarget === s.nightDraft.guardTarget
+                          ? "Infektion durch Schutz verhindert"
+                          : "Urwolf infiziert"}
+                      </span>
                       <strong>{name(s.nightDraft.wolfTarget)}</strong>
                     </div>
                   )}
@@ -370,6 +375,7 @@ export function ModeratorScreen({
                   ?.role === "elder" &&
                   !s.elderHit &&
                   !s.nightDraft.heal &&
+                  !s.nightDraft.infect &&
                   s.nightDraft.guardTarget !== s.nightDraft.wolfTarget && (
                     <p className="notice">
                       <Info size={17} />
@@ -397,12 +403,17 @@ export function ModeratorScreen({
               </Eyebrow>
               <h1>
                 {!s.resolution!.announced
-                  ? "Ein neuer Morgen."
+                  ? s.resolution!.source === "night"
+                    ? "Ein neuer Morgen."
+                    : s.resolution!.source === "day"
+                      ? "Das Dorf hat entschieden."
+                      : "Der Spielstand wurde korrigiert."
                   : s.resolution!.hunters.length
                     ? "Ein letzter Schuss."
                     : "Alle Folgen sind geklärt."}
               </h1>
               <section className="action-panel">
+                <ConversionNotices s={s} showPrivate={showPrivate} />
                 {!s.resolution!.announced ? (
                   <>
                     <h2>Öffentliche Ansage</h2>
@@ -412,69 +423,6 @@ export function ModeratorScreen({
                         : deathList(s)}
                     </p>
                     {s.resolution!.source === "night" && <MorningNews s={s} />}
-                    {s.newlyConverted.length > 0 && (
-                      <div className="notice">
-                        <Info size={17} />
-                        <div>
-                          <strong>Nur für dich als Moderator</strong>
-                          <p>
-                            {s.newlyConverted.map(name).join(", ")} gehört ab
-                            jetzt heimlich zum Rudel und erwacht ab der nächsten
-                            Nacht mit den Wölfen. Nicht laut ansagen.
-                          </p>
-                          <button
-                            className="secondary"
-                            onClick={() =>
-                              showPrivate({
-                                title: `Für ${s.newlyConverted.map(name).join(" & ")}`,
-                                lead: "Du bist jetzt",
-                                big: "Werwolf",
-                                icon: "werewolf",
-                                text: `Du behältst deine Fähigkeit und erwachst ab der nächsten Nacht mit den Wölfen. ${
-                                  pairTeam(s) &&
-                                  s.newlyConverted.some((id) =>
-                                    s.lovers?.includes(id),
-                                  )
-                                    ? "Du bist verliebt und gewinnst nur noch mit deinem Partner, als letzte zwei Überlebende."
-                                    : "Du gewinnst ab jetzt mit dem Rudel."
-                                }`,
-                              })
-                            }
-                          >
-                            <Eye size={16} />
-                            Privat zeigen
-                          </button>
-                          {s.config.cupidMode === "mixed" &&
-                            s.newlyConverted
-                              .map((id) => partner(s, id))
-                              .filter(
-                                (id): id is string =>
-                                  !!id &&
-                                  !s.newlyConverted.includes(id) &&
-                                  alive(s).some((p) => p.id === id),
-                              )
-                              .map((id) => (
-                                <button
-                                  key={id}
-                                  className="secondary"
-                                  onClick={() =>
-                                    showPrivate({
-                                      title: `Für ${name(id)}`,
-                                      lead: "Euer Liebespaar hat ein",
-                                      big: "Neues Ziel",
-                                      text: pairTeam(s)
-                                        ? "Ihr gehört jetzt zu verschiedenen Teams. Ihr gewinnt nur noch zu zweit, als letzte zwei Überlebende."
-                                        : "Ihr gehört jetzt beide zu den Wölfen und gewinnt mit dem Rudel.",
-                                    })
-                                  }
-                                >
-                                  <Heart size={16} />
-                                  Neues Paar-Ziel {name(id)} zeigen
-                                </button>
-                              ))}
-                        </div>
-                      </div>
-                    )}
                     <p className="small muted">
                       Keine Todesursachen, verbrauchten Tränke oder Beziehungen
                       ansagen.
@@ -845,9 +793,94 @@ function deathList(s: GameState) {
       .join(", ") || "Niemand ist ausgeschieden."
   );
 }
+function ConversionNotices({
+  s,
+  showPrivate,
+}: {
+  s: GameState;
+  showPrivate: ShowPrivate;
+}) {
+  const converted = alive(s).filter((p) => s.newlyConverted.includes(p.id));
+  if (!converted.length) return null;
+  return (
+    <section className="conversion-notices">
+      <strong>
+        <LockKeyhole size={15} /> Nur für dich als Moderator
+      </strong>
+      {converted.map((p) => {
+        const partnerId = partner(s, p.id);
+        const other =
+          s.config.cupidMode === "mixed" &&
+          partnerId &&
+          !s.newlyConverted.includes(partnerId)
+            ? alive(s).find((x) => x.id === partnerId)
+            : undefined;
+        const ability =
+          p.role === "piper"
+            ? "Du verzauberst niemanden mehr."
+            : p.role === "jester" || p.role === "angel"
+              ? "Dein bisheriges Soloziel entfällt."
+              : p.role === "wildChild" || p.role === "villager"
+                ? ""
+                : "Du behältst deine bisherige Fähigkeit.";
+        const goal =
+          teamOf(s, p) === "lovers"
+            ? "Du gewinnst nur mit deinem Partner, wenn ihr die letzten beiden Überlebenden seid."
+            : "Du gewinnst ab jetzt mit dem Rudel.";
+        return (
+          <div key={p.id}>
+            <p>
+              {p.name} gehört ab jetzt heimlich zum Rudel. Bitte einzeln
+              informieren.
+            </p>
+            <div className="button-row">
+              <button
+                className="secondary"
+                onClick={() =>
+                  showPrivate({
+                    title: "Für " + p.name,
+                    lead: "Du bist jetzt",
+                    big: "Werwolf",
+                    icon: "werewolf",
+                    text: [
+                      "Ab der nächsten Nacht erwachst du mit dem Rudel.",
+                      ability,
+                      goal,
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
+                  })
+                }
+              >
+                <Eye size={16} /> Privat zeigen · {p.name}
+              </button>
+              {other && (
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    showPrivate({
+                      title: "Für " + other.name,
+                      lead: "Euer Liebespaar",
+                      big: "Euer Ziel",
+                      text: pairTeam(s)
+                        ? "Ihr gewinnt nur noch zu zweit als letzte Überlebende."
+                        : "Ihr gehört jetzt beide zu den Wölfen und gewinnt mit dem Rudel.",
+                    })
+                  }
+                >
+                  <Heart size={16} /> Paarziel für {other.name}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
 function MorningNews({ s }: { s: GameState }) {
   const raven = s.ravenMark
-    ? s.players.find((p) => p.id === s.ravenMark)?.name
+    ? alive(s).find((p) => p.id === s.ravenMark)?.name
     : null;
   if (!s.bearGrowl && !raven) return null;
   return (
@@ -900,7 +933,7 @@ function ChoicePanel({
   noneLabel: string;
   onSubmit: (id: string | null) => boolean;
 }) {
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useDraft("target", "");
   return (
     <>
       {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
@@ -928,10 +961,11 @@ function VotePanel({
   s: GameState;
   send: (a: Action) => boolean;
 }) {
-  const [mode, setMode] = useState<"count" | "each">("count");
-  const [ballots, setBallots] = useState<Record<string, string>>({});
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [mayorChoice, setMayorChoice] = useState("");
+  const [mode, setMode] = useDraft("mode", "count");
+  const [ballots, setBallots] = useDraft("ballots", {});
+  const [counts, setCounts] = useDraft("counts", {});
+  const [mayorChoice, setMayorChoice] = useDraft("mayorChoice", "");
+  const extra = mayorChoice && mayorChoice !== "none" ? mayorChoice : null;
   const v = s.vote!;
   const mayor = v.kind === "mayor";
   const name = (id: string | null) =>
@@ -948,10 +982,14 @@ function VotePanel({
       ? s.ravenMark
       : null;
   const counted = Object.values(counts).reduce((a, b) => a + b, 0);
+  const missingMayor = double && !mayorChoice;
+  const invalidMayor = double && !!extra && !counts[extra];
+  const tooMany =
+    counted > eligible.length - (double && mayorChoice === "none" ? 1 : 0);
   const complete =
     mode === "each"
       ? eligible.every((p) => ballots[p.id])
-      : counted <= eligible.length;
+      : !tooMany && !missingMayor && !invalidMayor;
   const totals: Record<string, number> = {};
   if (mode === "each") {
     for (const id of Object.values(ballots))
@@ -960,8 +998,8 @@ function VotePanel({
     if (double && own && own !== "none") totals[own] += 1;
   } else {
     Object.assign(totals, counts);
-    if (double && mayorChoice)
-      totals[mayorChoice] = (totals[mayorChoice] ?? 0) + 1;
+    if (double && extra && !invalidMayor)
+      totals[extra] = (totals[extra] ?? 0) + 1;
   }
   if (raven) totals[raven] = (totals[raven] ?? 0) + 2;
   const max = Math.max(0, ...Object.values(totals));
@@ -1000,7 +1038,7 @@ function VotePanel({
       : send({
           type: "SUBMIT_COUNTS",
           counts,
-          mayorChoice: double ? mayorChoice || null : null,
+          mayorChoice: double ? extra : null,
         });
   return (
     <>
@@ -1031,6 +1069,14 @@ function VotePanel({
           Einzeln erfassen
         </button>
       </div>
+      {mode === "count" &&
+        !mayor &&
+        s.lovers?.every((id) => eligible.some((p) => p.id === id)) && (
+          <p className="notice">
+            <Info size={17} /> Nur bei „Einzeln erfassen“ kann die App Stimmen
+            gegen den eigenen Partner ausschließen.
+          </p>
+        )}
       {(raven || double || s.idiotRevealed) && (
         <div className="vote-notes">
           {raven && (
@@ -1043,8 +1089,10 @@ function VotePanel({
           {double && (
             <p className="notice">
               <Crown size={17} />
-              Die Stimme von {name(s.mayorId)} zählt doppelt. Die Hand normal
-              mitzählen und unten die Zusatzstimme wählen.
+              Die Stimme von {name(s.mayorId)} zählt doppelt.{" "}
+              {mode === "each"
+                ? "Die zweite Stimme wird automatisch gezählt."
+                : "Jede Hand einmal zählen. Unten das gleiche Ziel oder Enthaltung auswählen."}
             </p>
           )}
           {s.idiotRevealed &&
@@ -1132,13 +1180,27 @@ function VotePanel({
         <div className="action-footer">
           <div className="step-summary" aria-live="polite">
             {complete ? outcome : null}
-            <small className={counted > eligible.length ? "error" : "muted"}>
+            <small
+              className={
+                mode === "count" && (tooMany || invalidMayor)
+                  ? "error"
+                  : "muted"
+              }
+            >
               {mode === "count"
                 ? counted > eligible.length
                   ? `${counted} Stimmen, aber nur ${eligible.length} Personen dürfen abstimmen.`
-                  : counted
-                    ? `${counted} von ${eligible.length} Stimmen gezählt · Rest enthält sich`
-                    : "Tippe pro Hand einmal auf die Person. Ist es eindeutig, reicht ein Tipp."
+                  : tooMany
+                    ? "Bei Enthaltung des Bürgermeisters ist eine Hand weniger möglich."
+                    : invalidMayor
+                      ? "Zähle die Hand des Bürgermeisters auch beim gewählten Ziel mit."
+                      : missingMayor
+                        ? "Gib unten die Bürgermeisterstimme oder Enthaltung an."
+                        : counted
+                          ? `${counted} von ${eligible.length} Händen gezählt · Rest enthält sich`
+                          : raven || double
+                            ? "Jede Hand einzeln zählen. Zusatzstimmen werden automatisch addiert."
+                            : "Tippe pro Hand einmal auf die Person. Ist es eindeutig, reicht ein Tipp."
                 : `${Object.keys(ballots).filter((id) => ballots[id]).length} / ${eligible.length} Stimmen erfasst`}
             </small>
           </div>
@@ -1153,32 +1215,26 @@ function VotePanel({
 export function ResultScreen({
   s,
   onRematch,
+  onPublic,
+  send,
   onNew,
   onHome,
 }: {
   s: GameState;
   onRematch: () => void;
+  onPublic: () => void;
+  send: (action: Action) => boolean;
   onNew: () => void;
   onHome: () => void;
 }) {
   const r = s.result!;
-  const titles = {
-    village: "Das Dorf sieht den Morgen.",
-    wolves: "Die Nacht gehört den Wölfen.",
-    lovers: "Zwei Herzen. Ein Sieg.",
-    jester: "Der letzte Lacher gehört dir.",
-    white: "Der Weiße Werwolf steht allein.",
-    piper: "Alle tanzen nach seiner Flöte.",
-    angel: "Der Engel hat bekommen, was er wollte.",
-    draw: "Niemand gewinnt diese Nacht.",
-    aborted: "Diese Geschichte endet hier.",
-  };
+  const [undo, setUndo] = useState(false);
   return (
     <div className="result-shell">
       <header className="topbar">
         <Brand />
-        <button className="text-button" onClick={onHome}>
-          Zur Startseite
+        <button className="secondary" onClick={onPublic}>
+          <Eye size={16} /> Öffentlich zeigen
         </button>
       </header>
       <main className="result-main">
@@ -1188,7 +1244,7 @@ export function ResultScreen({
         <Eyebrow>
           Das letzte Kapitel · {s.round} {s.round === 1 ? "Nacht" : "Nächte"}
         </Eyebrow>
-        <h1>{titles[r.kind]}</h1>
+        <h1>{victoryTitles[r.kind]}</h1>
         <p className="lead">{r.reason}</p>
         {r.winners.length > 0 && (
           <div className="winner-names">
@@ -1218,8 +1274,33 @@ export function ResultScreen({
             Partie exportieren
           </button>
         </div>
-        <section className="panel result-roles">
-          <h2>Jetzt darf alles ans Licht.</h2>
+        <div className="button-row center">
+          <button className="text-button" onClick={onHome}>
+            Zur Startseite
+          </button>
+          {s.undoHistory.length > 0 && (
+            <button className="text-button" onClick={() => setUndo(true)}>
+              <Undo2 size={16} /> Spielende rückgängig
+            </button>
+          )}
+        </div>
+        {undo && (
+          <Dialog
+            title="Spielende rückgängig machen?"
+            onClose={() => setUndo(false)}
+          >
+            <p>
+              Die letzte Entscheidung wird zurückgenommen. Was andere bereits
+              gesehen haben, bleibt ihnen bekannt. Drehe das Gerät zuerst zu
+              dir.
+            </p>
+            <button className="primary" onClick={() => send({ type: "UNDO" })}>
+              Verbindlich bestätigen
+            </button>
+          </Dialog>
+        )}
+        <details className="panel result-roles">
+          <summary>Alle Rollen und den Verlauf aufdecken</summary>
           <div className="result-grid">
             {s.players.map((p) => (
               <div key={p.id}>
@@ -1274,7 +1355,7 @@ export function ResultScreen({
               ))}
             </ol>
           </details>
-        </section>
+        </details>
       </main>
     </div>
   );

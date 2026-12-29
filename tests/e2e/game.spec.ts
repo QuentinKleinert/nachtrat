@@ -1,14 +1,10 @@
+import { getLegalTargets } from "../../src/laptop/game";
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { GameState, Role } from "../../src/game/types";
 import { createGame } from "../../src/game/reducer";
 import { defaultConfig, seededRandom } from "../../src/game/setup";
-import {
-  alive,
-  getLegalTargets,
-  getNightSchedule,
-  startResolution,
-} from "../../src/game/rules";
+import { alive, getNightSchedule, startResolution } from "../../src/game/rules";
 const names = [
   "Anna",
   "Ben",
@@ -140,7 +136,7 @@ test("8 Personen: Einrichtung, sichere Verteilung, vollständige Partie, Reload,
   page,
 }) => {
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: /Wenn die Nacht/ }),
@@ -250,6 +246,8 @@ test("Dieb übernimmt Hexe; Einzelkarte enthält keine Moderator-DOM-Daten", asy
   );
   expect(await page.locator("body").innerText()).not.toContain("Ausgelassen");
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
+  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
   await tap(page, "Karte 1: Hexe", "Entscheidung des Diebes");
   await confirm(page);
   expect((await stored(page)).players[2].role).toBe("witch");
@@ -263,6 +261,8 @@ test("Dieb übernimmt Hexe; Einzelkarte enthält keine Moderator-DOM-Daten", asy
   );
   expect(await page.locator(".roster").count()).toBe(0);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
+  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
   await page.getByLabel("Heiltrank einsetzen").check();
   await tap(page, "Anna", "Gifttrank");
   await confirm(page);
@@ -296,6 +296,8 @@ test("Gemischtes Paar: Information geheim, Jägerfolge, Paarsieg", async ({
   expect(text).not.toContain("Werwolf");
   expect(await page.locator(".roster").count()).toBe(0);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
+  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
   const end = await stored(page);
   end.phase = "nightReview";
   end.nightStep = null;

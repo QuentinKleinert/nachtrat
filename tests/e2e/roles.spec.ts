@@ -1,3 +1,4 @@
+import { getLegalTargets } from "../../src/laptop/game";
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { Config, GameState, Role } from "../../src/game/types";
@@ -11,7 +12,6 @@ import {
 } from "../../src/game/setup";
 import {
   alive,
-  getLegalTargets,
   getNightSchedule,
   uncharmed,
   voters,
@@ -71,6 +71,8 @@ async function hidePrivate(page: Page) {
   });
   expect(fits).toBe(true);
   await page.getByRole("button", { name: "Verbergen & zum Moderator" }).click();
+  await expect(page.locator(".roster,.game-footer")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ich bin der Moderator" }).click();
 }
 
 const POOLS: Partial<Config>[] = [
@@ -154,7 +156,7 @@ POOLS.forEach((part, i) =>
   }) => {
     test.setTimeout(150000);
     const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
     const config: Config = {
       ...defaultConfig(part.names!.length),
@@ -329,6 +331,30 @@ POOLS.forEach((part, i) =>
                 name: `Stimme für ${pick(pool).name} zählen`,
               })
               .click();
+          if (
+            s.vote!.kind === "day" &&
+            s.config.mayorVote === "double" &&
+            s.mayorId
+          ) {
+            const legal = getLegalTargets(
+              s,
+              "day",
+              s.mayorId,
+              s.vote!.candidates,
+            );
+            const mayorTarget = legal.find((p) => p.name === a);
+            if (!mayorTarget && voters(s).length === 1)
+              await page
+                .getByRole("button", { name: `Eine Stimme für ${a} abziehen` })
+                .click();
+            await page
+              .locator(".pick")
+              .getByRole("button", {
+                name: mayorTarget?.name ?? "Enthaltung",
+                exact: true,
+              })
+              .click();
+          }
           await confirm(page);
           break;
         }

@@ -21,9 +21,12 @@ export type PrivateMessage = {
 export function bigSize(text: string) {
   const words = text.split(/\s+/);
   const longest = Math.max(5, ...words.map((w) => w.length));
-  // Kurze Wörter teilen sich eine Zeile, deshalb zählen Zeichen, nicht Wörter.
-  const lines = Math.max(1, Math.ceil(text.length / Math.max(longest, 12)));
-  return `min(${(150 / longest).toFixed(1)}vw, ${(lines === 1 ? 30 : 42 / lines).toFixed(1)}vh)`;
+  // Auch kurze Namen wie „Wildes Kind“ können auf zwei Zeilen umbrechen.
+  const lines = Math.max(
+    words.length > 1 ? 2 : 1,
+    Math.ceil(text.length / Math.max(longest, 12)),
+  );
+  return `min(${(150 / longest).toFixed(1)}vw, ${(lines === 1 ? 30 : 38 / lines).toFixed(1)}vh)`;
 }
 export function PrivateScreen({
   message,

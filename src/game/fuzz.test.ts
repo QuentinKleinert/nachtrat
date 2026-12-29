@@ -2,16 +2,14 @@ import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Action, Config, GameState } from "./types";
 import { defaultConfig, seededRandom, specials, validateSetup } from "./setup";
-import { canJudge, createGame, reduceCommand } from "./reducer";
+import { canJudge, createGame } from "./reducer";
+import { alive, getNightSchedule, isWolf, teamOf, voters } from "./rules";
 import {
-  alive,
+  applyAction,
   getLegalTargets,
-  getNightSchedule,
-  isWolf,
-  teamOf,
+  reduceCommand,
   toPublicView,
-  voters,
-} from "./rules";
+} from "../laptop/game";
 import { parseGame } from "../storage/store";
 
 type Rng = (max: number) => number;
@@ -163,19 +161,21 @@ function nextAction(s: GameState, rng: Rng): Action {
       }
       const counts: Record<string, number> = {};
       const pool = alive(s).filter((p) => v.candidates.includes(p.id));
-      for (let i = rng(voters(s).length + 1); i > 0; i--) {
+      const double =
+        v.kind === "day" && s.config.mayorVote === "double" && s.mayorId;
+      for (let i = rng(voters(s).length + (double ? 0 : 1)); i > 0; i--) {
         const id = pick(rng, pool)!.id;
         counts[id] = (counts[id] ?? 0) + 1;
       }
-      const double =
-        v.kind === "day" && s.config.mayorVote === "double" && s.mayorId;
+      const mayorChoice = double
+        ? (pick(rng, getLegalTargets(s, "day", s.mayorId!, v.candidates))?.id ??
+          null)
+        : null;
+      if (mayorChoice) counts[mayorChoice] = (counts[mayorChoice] ?? 0) + 1;
       return {
         type: "SUBMIT_COUNTS",
         counts,
-        mayorChoice: double
-          ? (pick(rng, getLegalTargets(s, "day", s.mayorId!, v.candidates))
-              ?.id ?? null)
-          : null,
+        mayorChoice,
       };
     }
     case "mayorDecision":
@@ -284,6 +284,83 @@ function checkResult(s: GameState) {
 }
 
 describe("Zufällige vollständige Partien", () => {
+  it("5 bis 18 Personen mit Timer, Neuladen und vollständigem Rückgängig-Verlauf", () => {
+    const perSize = Number(process.env.HISTORY_GAMES_PER_SIZE ?? 1);
+    const snapshot = (s: GameState) => ({
+      ...s,
+      revision: 0,
+      savedAt: "",
+      processedActionIds: [],
+      undoHistory: [],
+    });
+    for (let n = 5; n <= 18; n++) {
+      for (let i = 0; i < perSize; i++) {
+        const rng = seededRandom(726138 + (n * perSize + i) * 21);
+        const config = defaultConfig(n);
+        config.names = Array.from({ length: n }, (_, j) => "Person " + (j + 1));
+        config.moderatorPin = "4711";
+        if (n >= 11) {
+          config.wolfCount = n >= 15 ? 4 : 3;
+          config.specialRoles = [
+            "seer",
+            "witch",
+            "hunter",
+            "cupid",
+            "bodyguard",
+            "raven",
+          ];
+          if (n >= 12) config.specialRoles.push("wildChild", "elder");
+          if (n >= 14) config.specialRoles.push("urwolf", "fox");
+          if (n >= 16) config.specialRoles.push("bigBadWolf", "knight");
+          if (n >= 18) config.specialRoles.push("judge", "girl");
+          config.omitOneSpecial = i % 2 === 0;
+        }
+        let s = createGame(config, rng);
+        let steps = 0;
+        while (!s.result) {
+          if (++steps > 1500) throw Error("Die Partie findet kein Ende.");
+          const action = nextAction(s, rng);
+          if (action.type === "START_VOTE" && i % 2 === 0) {
+            const now = Date.now();
+            s = applyAction(s, { type: "TIMER", operation: "start", now });
+            s = applyAction(s, {
+              type: "TIMER",
+              operation: "pause",
+              now: now + 10000,
+            });
+            s = applyAction(s, {
+              type: "TIMER",
+              operation: "add",
+              now: now + 11000,
+            });
+            expect(s.timer.remaining).toBe(config.discussionSeconds + 50);
+          }
+          const before = s;
+          s = applyAction(s, action);
+          if (action.type !== "ACK_ROLE" && (s.result || rng(14) === 0)) {
+            const after = s;
+            s = applyAction(s, { type: "UNDO" });
+            expect(snapshot(s)).toEqual(snapshot(before));
+            s = applyAction(s, action);
+            expect(snapshot(s)).toEqual(snapshot(after));
+          }
+          checkStep(s);
+          if (
+            action.type === "BEGIN_NIGHT" ||
+            action.type === "ANNOUNCE" ||
+            s.result
+          ) {
+            const loaded = parseGame(JSON.stringify(s));
+            expect(loaded.undoHistory.length).toBe(s.undoHistory.length);
+            expect(toPublicView(loaded)).toEqual(toPublicView(s));
+            s = loaded;
+          }
+        }
+        checkResult(s);
+      }
+    }
+  }, 600000);
+
   // Jeder Zwischenstand muss speicherbar sein: Sonst hängt der Spieleabend.
   it("Alle Rollen und Hausregeln: kein Fehler, immer speicherbar, immer ein Ende", () => {
     const games = Number(process.env.FUZZ_GAMES ?? 400);

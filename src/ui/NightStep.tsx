@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useDraft } from "./Drafts";
+import { getLegalTargets } from "../laptop/game";
+import { thiefCard } from "../laptop/cards";
 export const AUTO_READ_KEY = "nachtrat.autoRead";
 export const autoRead = () => localStorage.getItem(AUTO_READ_KEY) === "on";
 import { Eye, Info, Volume2 } from "lucide-react";
 import type { Action, GameState, Role } from "../game/types";
 import {
   foxInformation,
-  getLegalTargets,
   getNightSchedule,
   pack,
   pairTeam,
@@ -13,13 +14,7 @@ import {
   uncharmed,
   witchInformation,
 } from "../game/rules";
-import {
-  actorCard,
-  calls,
-  nightNames,
-  roleInfo,
-  thiefCard,
-} from "../content/roles";
+import { actorCard, calls, nightNames, roleInfo } from "../content/roles";
 import { Eyebrow, RoleIcon } from "./common";
 import { ConfirmButton, PickButtons, TargetPicker, togglePair } from "./Pick";
 import { speak as say, stopSpeaking } from "./voice";
@@ -35,13 +30,13 @@ export function NightStepPanel({
 }) {
   const step = s.nightStep!;
   const item = getNightSchedule(s).find((x) => x.step === step)!;
-  const [target, setTarget] = useState("");
-  const [second, setSecond] = useState("");
-  const [heal, setHeal] = useState(false);
-  const [poison, setPoison] = useState("none");
-  const [infect, setInfect] = useState(false);
+  const [target, setTarget] = useDraft("target", "");
+  const [second, setSecond] = useDraft("second", "");
+  const [heal, setHeal] = useDraft("heal", false);
+  const [poison, setPoison] = useDraft("poison", "none");
+  const [infect, setInfect] = useDraft("infect", false);
   // Gaukler: erst die Karte, dann bei manchen Karten noch ein Ziel.
-  const [card, setCard] = useState("");
+  const [card, setCard] = useDraft("card", "");
   const aimed = ["seer", "fox", "bodyguard", "raven"].includes(card)
     ? (card as "seer" | "fox" | "bodyguard" | "raven")
     : null;
@@ -180,7 +175,7 @@ export function NightStepPanel({
                 : `Der Rabe markiert ${pName(target)}.`
               : step === "urwolf"
                 ? infect
-                  ? `${pName(s.nightDraft.wolfTarget)} wird infiziert und gehört ab jetzt zum Rudel.`
+                  ? `Infektionsversuch bei ${pName(s.nightDraft.wolfTarget)}. Der Leibwächter kann ihn verhindern.`
                   : "Der Urwolf infiziert diese Nacht nicht."
                 : step === "sisters"
                   ? "Schwestern informiert? Dann schließen sie die Augen."
@@ -207,10 +202,6 @@ export function NightStepPanel({
     stopSpeaking();
     say(calls[step]);
   }
-  // Auf Wunsch liest das Gerät jeden neuen Nachtaufruf von selbst vor.
-  useEffect(() => {
-    if (autoRead()) speak();
-  }, []);
   return (
     <>
       <Eyebrow>
@@ -426,7 +417,7 @@ export function NightStepPanel({
                     Infizieren statt töten
                     <small>
                       {s.nightDraft.wolfTarget
-                        ? "Einmal pro Partie. Das Opfer überlebt und erwacht ab der nächsten Nacht mit dem Rudel."
+                        ? "Einmal pro Partie. Bei Erfolg jagt die Person ab der nächsten Nacht mit dem Rudel."
                         : "Ohne Rudelopfer nicht möglich."}
                     </small>
                   </span>
@@ -452,8 +443,8 @@ export function NightStepPanel({
                         : "Du bist allein",
                     text:
                       actors.length > 1
-                        ? "Ihr gehört beide zum Dorf."
-                        : "Deine Schwester ist nicht im Spiel.",
+                        ? "Merkt euch, wer eure Schwester ist. Eure persönlichen Siegziele bleiben bestehen."
+                        : "Heute ist keine weitere Schwester wach.",
                   })
                 }
               >
@@ -475,14 +466,14 @@ export function NightStepPanel({
             )}
             {step === "bigBadWolf" && (
               <p className="small muted">
-                Ein zweites Opfer zusätzlich zum Rudel. Nur solange noch kein
-                Wolf gestorben ist.
+                Wähle ein anderes Opfer als das Rudel. Das geht nur, solange
+                noch kein Wolf gestorben ist.
               </p>
             )}
             {step === "whiteWolf" && (
               <p className="small muted">
-                Nur ein anderer Wolf ist ein gültiges Ziel. Der Weiße Werwolf
-                spielt für sich allein.
+                Nur ein anderer Wolf ist ein gültiges Ziel. Ein Liebespartner
+                ist geschützt.
               </p>
             )}
             {step === "raven" && (

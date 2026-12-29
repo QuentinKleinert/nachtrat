@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,7 +18,8 @@ import {
   startsWithDay,
   validateSetup,
 } from "../game/setup";
-import { roleCard, roleInfo, seerModes } from "../content/roles";
+import { roleCard, timing } from "../laptop/cards";
+import { roleInfo, seerModes } from "../content/roles";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
 export function SetupWizard({
   initial,
@@ -33,16 +34,24 @@ export function SetupWizard({
     initial ? structuredClone(initial) : defaultConfig(),
   );
   const [step, setStep] = useState(0);
+  const [custom, setCustom] = useState(!!initial);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [step]);
   const [bulk, setBulk] = useState(false);
   const [bulkText, setBulkText] = useState("");
   const [suggest, setSuggest] = useState(false);
-  const patch = (p: Partial<Config>) => setC({ ...c, ...p });
+  const patch = (p: Partial<Config>) => {
+    if (step >= 2) setCustom(true);
+    setC({ ...c, ...p });
+  };
   const validation = validateSetup(c);
   const count = (n: number) => {
     if (n < 5 || n > 18) return;
-    const defaults = defaultConfig(n);
+    const defaults = custom ? c : defaultConfig(n);
     patch({
       ...defaults,
+      wolfCount: Math.min(defaults.wolfCount, Math.floor((n - 1) / 2)),
       moderator: c.moderator,
       moderatorPin: c.moderatorPin,
       names: Array.from({ length: n }, (_, i) => c.names[i] ?? ""),
@@ -98,7 +107,7 @@ export function SetupWizard({
           {
             [
               "Ein Gerät, ein Moderator und eine Runde voller guter Verdächtigungen.",
-              "Tragt die Namen in eurer Sitzreihenfolge ein.",
+              "Tragt die Namen im Uhrzeigersinn in eurer Sitzreihenfolge ein.",
               "Stellt die Karten zusammen. Freie Plätze werden mit Dorfbewohnern gefüllt.",
               "Alles ist vor dem Start sichtbar. Danach bleiben die Regeln für diese Partie fest.",
               "Lest diese Zusammenfassung gemeinsam. Erst danach werden die Karten geheim gemischt.",
@@ -110,6 +119,12 @@ export function SetupWizard({
             <section className="panel">
               <h2>Aktive Spieler</h2>
               <p>Der Moderator spielt nicht mit und zählt separat.</p>
+              {custom && (
+                <p className="small muted">
+                  Rollen und Hausregeln bleiben erhalten. Bei kleineren Runden
+                  wird die Wolfszahl auf das erlaubte Maximum begrenzt.
+                </p>
+              )}
               <div className="counter">
                 <button
                   aria-label="Weniger Spieler"
@@ -293,7 +308,7 @@ export function SetupWizard({
                     </div>
                     <h3>{info.name}</h3>
                     <span className="role-team">
-                      {info.team} · {info.timing}
+                      {info.team} · {timing(role)}
                     </span>
                     <p>{roleCard(role, c).description}</p>
                   </button>
@@ -307,7 +322,8 @@ export function SetupWizard({
                 </strong>
                 <p>
                   Genau eine ausgewählte Spezialrolle bleibt geheim außerhalb
-                  des Pools. Wölfe werden nie entfernt.
+                  des Pools. Fällt ein Sonderwolf weg, ersetzt ihn ein normaler
+                  Wolf.
                 </p>
               </div>
               <input
