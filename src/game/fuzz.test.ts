@@ -28,6 +28,7 @@ import {
   toPublicView,
 } from "../laptop/game";
 import { parseGame } from "../storage/store";
+import { wolvesCannotLose, wolvesForceWin } from "../../tests/endgame";
 
 type Rng = (max: number) => number;
 const pick = <T>(rng: Rng, xs: T[]): T | undefined => xs[rng(xs.length || 1)];
@@ -310,6 +311,17 @@ function checkStep(s: GameState) {
     ),
     "Flötenspieler verzaubert sich selbst",
   );
+  // Eins gegen eins vor der Nacht: weiter geht es nur mit echter Chance.
+  if (
+    s.config.wolfWin === "early" &&
+    s.phase === "nightIntro" &&
+    s.round > 1 &&
+    alive(s).length === 2
+  )
+    must(
+      !wolvesForceWin(s),
+      "Partie läuft weiter, obwohl die Wölfe sicher sind",
+    );
   must(s.actorCards.length <= 3, "zu viele Gauklerkarten");
   if (s.phase === "dayVote")
     must(
@@ -415,6 +427,23 @@ function checkResult(s: GameState) {
       living.some((p) => isWolf(s, p)),
       "Wolfssieg ohne Wolf",
     );
+    // Vorzeitig nur, wenn wirklich niemand mehr etwas drehen kann. Der Jester
+    // gehört nicht zum Dorf und hält die Wölfe nicht auf.
+    if (
+      s.config.wolfWin === "early" &&
+      living.length <= 3 &&
+      living.some((p) => !isWolf(s, p)) &&
+      !living.some((p) => p.role === "jester") &&
+      s.news?.source !== "correction"
+    )
+      must(
+        wolvesCannotLose({
+          ...s,
+          result: null,
+          phase: s.news?.source === "day" ? "nightIntro" : "dayDiscussion",
+        }),
+        "Wolfssieg zu früh",
+      );
     if (s.config.wolfWin === "last")
       must(
         living.every((p) => teamOf(s, p) === "wolves"),

@@ -257,7 +257,7 @@ function finish(s: GameCore) {
   s.resolution = null;
   // Nach der ersten Nacht ist der Engel ein gewöhnlicher Dorfbewohner.
   if (r.source === "night") s.angelActive = false;
-  s.result = evaluateVictory(s, jester, angel);
+  s.result = evaluateVictory(s, jester, angel, dest);
   s.phase = s.result ? "gameOver" : s.deadMayorId ? "succession" : dest;
   if (s.phase === "succession")
     s.vote = {

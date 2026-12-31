@@ -36,12 +36,6 @@ export function getLegalTargets(...args: Parameters<typeof sharedTargets>) {
   return targets;
 }
 
-function markedWolf(s: GameCore) {
-  return alive(s).some(
-    (p) => p.id === s.ravenMark && teamOf(s, p) === "wolves",
-  );
-}
-
 function validateCounts(
   s: GameCore,
   c: Extract<Command, { type: "SUBMIT_COUNTS" }>,
@@ -90,13 +84,17 @@ export function reduceCommand(state: GameState, c: Command): GameState {
   if (
     c.type === "FINISH_RESOLUTION" &&
     next.result?.kind === "wolves" &&
-    alive(next).some((p) => teamOf(next, p) !== "wolves") &&
-    (next.deadMayorId || markedWolf(next))
+    next.deadMayorId &&
+    alive(next).some((p) => teamOf(next, p) !== "wolves")
   ) {
     const returnPhase = state.resolution!.returnPhase;
-    next.result = null;
-    next.phase = returnPhase;
-    if (next.deadMayorId) {
+    // Ändert keine Nachfolge mehr etwas, wird auch nicht danach gefragt.
+    const open = getLegalTargets(next, "successor").some(
+      (p) =>
+        !evaluateVictory({ ...next, mayorId: p.id }, null, null, returnPhase),
+    );
+    if (open) {
+      next.result = null;
       next.phase = "succession";
       next.vote = {
         kind: "mayor",
@@ -108,7 +106,7 @@ export function reduceCommand(state: GameState, c: Command): GameState {
         returnPhase,
       };
     }
-  } else if (c.type === "SUCCESSOR" && !markedWolf(next)) {
+  } else if (c.type === "SUCCESSOR") {
     next.result = evaluateVictory(next);
     if (next.result) next.phase = "gameOver";
   }

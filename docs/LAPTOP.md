@@ -127,7 +127,12 @@ Eine Todesauflösung ist ein gespeicherter Zustand: primäre Opfer gleichzeitig 
 8. Alle Lebenden gehören dem normalen Wolfteam an → Wölfe gewinnen.
 9. Ausschließlich ein neutraler Jester lebt → Unentschieden.
 10. Leben nur noch die beiden Partner eines verbundenen, gemischten Liebespaars (Modus „Nur verbunden“) → Unentschieden, weil keiner den anderen ausschalten darf.
-11. Nur mit der Hausregel „Sobald das Dorf sie nicht mehr aufhalten kann“: Die Wölfe haben mindestens so viele Stimmen wie der Rest, kein gemischtes Liebespaar und kein Weißer Werwolf lebt, und weder eine Hexe mit Gifttrank, ein Jäger mit offenem Schuss, ein Rabe, ein Ritter, ein Flötenspieler, ein Gaukler mit Karten noch ein Bürgermeister-Stichentscheid des Dorfes kann das drehen → Wölfe gewinnen vorzeitig. Bei einer offenen Amtsnachfolge und verbliebenen Gegnern wird der vorzeitige Sieg erst nach der Übergabe geprüft. Bei einer aktiven Rabenmarkierung gegen das Rudel wird die Tageswahl ausgespielt.
+11. Nur mit der Hausregel „Sobald das Dorf sie nicht mehr aufhalten kann“: Die Wölfe sind mindestens so viele wie alle anderen, und niemand kann sie noch aufhalten → Wölfe gewinnen vorzeitig.
+    - **Eine Person gegen den letzten Wolf:** Kommt die Nacht, ist Schluss, auch wenn diese Person Bürgermeister, Rabe, Ritter, Flötenspieler oder Jester ist. Weiter geht es nur mit echter Chance: Hexe mit Gifttrank, Jäger mit offenem Schuss, Gaukler mit Jägerkarte, oder ein Bürgermeister, der diese Nacht überstehen kann (Leibwächter, Dorfältester mit Extraleben, Hexe mit Heiltrank, Nachtgast).
+    - Kommt der Tag, darf ein Bürgermeister aus dem Dorf den Gleichstand noch entscheiden und den Wolf abwählen. Deshalb läuft die Partie dann weiter.
+    - **Mehrere Übrige:** Weiter geht es auch, solange ein Rabe, ein Ritter, ein Flötenspieler oder ein Gaukler mit Karten lebt.
+    - Immer weiter geht es bei einem gemischten Liebespaar, dem Weißen Werwolf außerhalb des Rudels, einem markierten Wolf vor der Wahl und einem Wolf mit Rost.
+    - Nach der Amtsnachfolge wird nur gefragt, wenn sie noch etwas ändern kann.
 12. Sonst weiter spielen. Mit der offiziellen Regel ist **Wölfe ≥ andere Personen kein Siegkriterium.**
 
 Verstorbene Dorf-/Wolfteammitglieder gewinnen mit. Ein Wolf im eigenständigen Paar-Team bleibt für Nacht und Seherin Wolf, ist aber nicht mehr im normalen Wolf-Siegteam. Jester im eigenständigen Paar-Team hat kein Soloziel; im Modus „Nur verbunden“ bleibt sein Abstimmungssieg erhalten.

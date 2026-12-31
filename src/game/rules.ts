@@ -10,6 +10,7 @@ import type {
   Resolution,
   Role,
   SpecialRole,
+  VoteState,
 } from "./types";
 import { WOLF_ROLES } from "./types";
 import { roleInfo, calls } from "../content/roles";
@@ -509,6 +510,10 @@ export function evaluateVictory(
   s: GameCore,
   jesterWinner: string | null = null,
   angelWinner: string | null = null,
+  /** Was als Nächstes kommt. Vor der Nacht hilft keine Abstimmung mehr. */
+  next: VoteState["returnPhase"] = s.phase === "nightIntro"
+    ? "nightIntro"
+    : "dayDiscussion",
 ): Result | null {
   if (s.resolution)
     throw Error("Siegprüfung erst nach vollständiger Todesauflösung.");
@@ -604,54 +609,110 @@ export function evaluateVictory(
       reason:
         "Nur noch das verbundene Liebespaar lebt. Keiner darf den anderen ausschalten, also endet die Partie unentschieden.",
     };
-  if (s.config.wolfWin === "early" && wolvesUnstoppable(s))
+  if (s.config.wolfWin === "early" && wolvesUnstoppable(s, next))
     return {
       kind: "wolves",
       winners: winners("wolves"),
       reason:
-        "Die Wölfe sind mindestens so viele wie der Rest des Dorfes, und keine lebende Rolle kann das noch drehen. Auch verstorbene Wölfe gewinnen mit.",
+        "Die Wölfe sind mindestens so viele wie alle anderen, und niemand kann sie noch aufhalten. Auch verstorbene Wölfe gewinnen mit.",
     };
   return null;
 }
+/** Nähme diese Person einen Wolf mit, wenn sie jetzt stirbt? */
+const shootsNow = (s: GameCore, p: Player) =>
+  hasPower(s, p, "hunter") && !s.hunterUsed.includes(p.id);
+/** Oder später, sobald der Gaukler in einer Nacht die Jägerkarte spielt? */
+const canShoot = (s: GameCore, p: Player, day: boolean) =>
+  p.role === "actor"
+    ? s.actorCards.includes("hunter") || (day && shootsNow(s, p))
+    : shootsNow(s, p);
+const canPoison = (s: GameCore, p: Player) =>
+  p.role === "witch" && s.potions.poison;
+/** Könnte ein Angriff der nächsten Nacht dank dieser Person ins Leere gehen? */
+const canDefend = (s: GameCore, p: Player) =>
+  p.role === "bodyguard" ||
+  (p.role === "elder" && !s.elderHit) ||
+  (p.role === "witch" && s.potions.heal) ||
+  (p.role === "guest" && getLegalTargets(s, "guest").length > 0) ||
+  (p.role === "actor" &&
+    (s.actorCards.includes("bodyguard") || s.actorCards.includes("elder")));
+const holdsOffice = (s: GameCore, group: Player[]) =>
+  group.some((p) => p.id === s.mayorId);
+const countsDouble = (s: GameCore) =>
+  s.config.mayorEnabled && s.config.mayorVote === "double";
+/** Stimmen einer Gruppe, mit doppelter Bürgermeisterstimme. */
+const votesOf = (s: GameCore, group: Player[]) =>
+  group.filter((p) => p.id !== s.idiotRevealed).length +
+  (countsDouble(s) && holdsOffice(s, group) ? 1 : 0);
+/** Eine einzige Person steht noch gegen das Rudel. */
+function lastStandLost(
+  s: GameCore,
+  last: Player,
+  wolves: Player[],
+  day: boolean,
+) {
+  const own = votesOf(s, [last]);
+  const pack = votesOf(s, wolves);
+  // Am Tag wählen die Wölfe sie einfach ab, notfalls mit ihrem Stichentscheid.
+  if (day && (pack > own || (pack === own && holdsOffice(s, wolves))))
+    return wolves.length > 1 || !shootsNow(s, last);
+  const mayor = last.id === s.mayorId;
+  const defends =
+    canDefend(s, last) &&
+    !(last.role === "bodyguard" && s.guardPreviousTarget === last.id);
+  if (wolves.length > 1) return !(mayor && defends && canPoison(s, last));
+  if (canShoot(s, last, day) || canPoison(s, last)) return false;
+  // Bei Gleichstand stirbt der Sündenbock, bevor jemand entscheidet.
+  if (last.role === "scapegoat" && !countsDouble(s)) return true;
+  // Das Amt dreht nur eine Wahl. Vor der Nacht kommt sie meist nicht mehr dazu.
+  return !(mayor && (day || defends));
+}
 /**
- * Hausregel „Wölfe gewinnen vorzeitig“: Das Dorf kann keinen Wolf mehr
- * entfernen. Weder per Abstimmung noch durch Gift, Jägerschuss oder Raben.
+ * Hausregel „Wölfe gewinnen vorzeitig“: Niemand kann sie noch aufhalten.
+ * `tests/endgame.ts` rechnet mit allen erlaubten Zügen dagegen.
  */
-export function wolvesUnstoppable(s: GameCore): boolean {
+export function wolvesUnstoppable(
+  s: GameCore,
+  next: VoteState["returnPhase"],
+): boolean {
+  const day = next === "dayDiscussion";
   const living = alive(s);
   const wolves = living.filter((p) => teamOf(s, p) === "wolves");
   const others = living.filter((p) => teamOf(s, p) !== "wolves");
   if (!wolves.length || !others.length) return false;
   if (s.lovers?.every((id) => living.some((p) => p.id === id)) && mixedPair(s))
     return false;
-  if (others.some((p) => p.role === "witch" && s.potions.poison)) return false;
-  if (others.some((p) => p.role === "hunter" && !s.hunterUsed.includes(p.id)))
+  // Der Weiße Werwolf jagt auch das Rudel, der Engel will sterben.
+  if (others.some((p) => ["white", "angel"].includes(teamOf(s, p))))
     return false;
-  if (others.some((p) => p.role === "raven")) return false;
-  // Ritter, Gaukler mit Karten, Flötenspieler und Engel können noch alles drehen.
+  // Ein Wolf ist vom Raben markiert oder stirbt in der nächsten Nacht am Rost.
+  if (
+    wolves.some((p) => (day && p.id === s.ravenMark) || p.id === s.rustTarget)
+  )
+    return false;
+  if (others.length === 1) return lastStandLost(s, others[0], wolves, day);
+  // Zu mehreren kann jede dieser Rollen noch alles drehen.
   if (
     others.some(
       (p) =>
+        canShoot(s, p, day) ||
+        canPoison(s, p) ||
+        p.role === "raven" ||
         p.role === "knight" ||
         p.role === "piper" ||
-        (p.role === "actor" && (s.actorCards.length || s.actorRole)) ||
-        teamOf(s, p) === "angel",
-    ) ||
-    wolves.some((p) => p.id === s.rustTarget)
+        (p.role === "actor" && (s.actorCards.length || s.actorRole)),
+    )
   )
     return false;
-  // Der Weiße Werwolf jagt auch das Rudel; mit ihm ist nichts entschieden.
-  if (others.some((p) => p.role === "whiteWolf")) return false;
-  const double = s.config.mayorEnabled && s.config.mayorVote === "double";
-  const power = (group: Player[]) =>
-    group.filter((p) => p.id !== s.idiotRevealed).length +
-    (double && group.some((p) => p.id === s.mayorId) ? 1 : 0);
-  const village = power(others),
-    pack = power(wolves);
-  if (village > pack) return false;
-  if (village === pack && !double && others.some((p) => p.id === s.mayorId))
-    return false;
-  return true;
+  const pack = votesOf(s, wolves);
+  const heads = others.filter((p) => p.id !== s.idiotRevealed).length;
+  if (heads > pack) return false;
+  // Kommt erst die Nacht, fehlt dem Dorf danach eine Stimme, außer der Angriff
+  // geht ins Leere. Dann hilft auch der Bürgermeister nicht mehr.
+  if (!holdsOffice(s, others) || !(day || others.some((p) => canDefend(s, p))))
+    return true;
+  if (countsDouble(s)) return votesOf(s, others) <= pack;
+  return heads < pack || others.some((p) => p.role === "scapegoat");
 }
 /** Zusätzliche Stimmen durch Raben und doppelte Bürgermeisterstimme. */
 function addExtras(
