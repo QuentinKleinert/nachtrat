@@ -1,5 +1,49 @@
 # Nachtrat – Prüfbericht
 
+## Totengräber, kurze Nächte und kompakte Ansichten
+
+Stand: 31. Dezember 2026, Commit `316b592`, ausgehend von `ae042c1`. Mac, Node 24.10.0. Nur Laptop-Version. **Noch nicht veröffentlicht.** Alle Prüfungen liefen lokal mit fiktiven Namen.
+
+| Prüfung                                  | Ergebnis                                                                                                                   |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Typecheck und Lint, Laptop und Online    | bestanden                                                                                                                  |
+| `npm test`                               | 217 bestanden. Bei vier parallelen Läufen rissen zwei Tests nur ihr Zeitlimit, ungestört bestanden sie                     |
+| `npm --prefix online test`               | 41 bestanden                                                                                                               |
+| Produktionsbuild, Laptop und Online      | bestanden                                                                                                                  |
+| Zufallspartien                           | 5.000 mit den Startwerten 600001 bis 605000, ohne Regelverstoß                                                             |
+| Browser Laptop, gegen den fertigen Build | 93 bestanden, 0 übersprungen (Chrome Headless Shell)                                                                       |
+| WebKit (Technik von Safari)              | 13 ausgewählte Abläufe bestanden: Totengräber, Schnellwahl, Wiederanzeige, Auslosen, Gruppe, Wahl und Hexe mit 18 Personen |
+
+**Klicks der empfohlenen Runde mit zwölf Personen**, gezählt von „Nacht beginnen“ bis „Ansage erfolgt“, mit Privatkarten für Seherin und Hexe, ohne PIN und ohne Tränke:
+
+| Ablauf      | Nacht 1               | Nacht 2               |
+| ----------- | --------------------- | --------------------- |
+| Geführt     | 7 Aufrufe · 18 Klicks | 4 Aufrufe · 12 Klicks |
+| Schnellwahl | 7 Aufrufe · 16 Klicks | 4 Aufrufe · 11 Klicks |
+
+**Unterkante des Auswerten-Knopfs**, Wahl mit Liebespaar und Rabenbonus. Alle Namen, Minus-Knöpfe und „Auswerten“ sind ohne Scrollen sichtbar und nicht verdeckt:
+
+| Ansicht          | Fenster    | b0f7afd (laut Praxistest) | jetzt  |
+| ---------------- | ---------- | ------------------------- | ------ |
+| Wahl 12 Personen | 1366 × 768 | 955 px                    | 544 px |
+| Wahl 18 Personen | 1366 × 768 | 1.203 px                  | 664 px |
+| Wahl 18 Personen | 1280 × 680 | 1.200 px                  | 664 px |
+| Hexe 18 Personen | 1280 × 680 | 748 px                    | 663 px |
+
+Mit 24 Zeichen langen Namen, bei 125 % Zoom (1093 × 614) und am Handy (390 × 844) bleibt die Aktion immer im Bild, die Namen lassen sich darüber scrollen. Der Test holt jede Fläche einzeln ins Bild und prüft, dass nichts sie verdeckt.
+
+| Fälle                                                                                               | Datei                                                       |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Totengräber: R28, jeder Tod genau einmal, Tod in der Kette, gleicher Aufruf                         | `src/game/roles.test.ts`, `tests/e2e/schnell.spec.ts`       |
+| Aufrufe pro Nacht, Auslosen, Obergrenze, faire Ziehung, Ausweg bei Unmöglichem                      | `src/laptop/favorites.test.ts`, `tests/e2e/schnell.spec.ts` |
+| Angekündigte Zahl der Aufrufe stimmt in jeder Nacht jeder Zufallspartie                             | `src/game/fuzz.test.ts`                                     |
+| Doppelklick, Tastenwiederholung, Opferwechsel, feste Plätze, Ergebnis erneut zeigen, Gruppenvorlage | `tests/e2e/schnell.spec.ts`                                 |
+| Messfälle aus dem Praxistest                                                                        | `tests/e2e/laptop.spec.ts`                                  |
+
+**Beim Testen gefunden und behoben:** Mit allen 28 Rollen als Favoriten rechnete eine unmögliche Ziehung über acht Sekunden, jetzt wenige Millisekunden. Bei 18 Personen und 680 px Höhe lag die letzte Namenszeile zuerst unter der Aktionsleiste.
+
+**Offen:** Der im Praxistest erwähnte Entwurf `Nachtrat-Kompakt.css` lag nicht vor. Das Layout ist nach der Beschreibung und den Messwerten gebaut. Zeiten am echten Tisch wurden nicht gemessen, nur Klicks. Echte Safari-Geräte, Tablets und Firefox wurden nicht geprüft.
+
 ## Rollenpool, Dieb, Flötenspieler, Wolfsjunges und Nachtgast
 
 Stand: 31. Dezember 2026, Commit `ae042c1`, ausgehend von `b0f7afd`. Mac, Node 24.10.0. Nur Laptop-Version. **Am 31. Dezember 2026 auf nachtrat.vercel.app veröffentlicht.** Seite, JavaScript und CSS waren live identisch mit dem geprüften Paket, danach bestanden 70 von 70 Browsertests gegen die echte Seite. Die übrigen Prüfungen liefen lokal mit fiktiven Namen, ohne Produktionsdaten.
