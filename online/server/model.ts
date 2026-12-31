@@ -459,6 +459,8 @@ export function validateChoice(t: Task, c: Choice) {
     actor: [],
     piper: [],
     charmed: [],
+    stolen: [],
+    guest: [],
     vote: ["target"],
     hunter: ["target"],
     mayorDecision: ["target"],

@@ -34,6 +34,8 @@ import {
   Gavel,
   Flower2,
   Feather,
+  Baby,
+  DoorOpen,
 } from "lucide-react";
 import type { Role } from "../game/types";
 export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
@@ -65,6 +67,8 @@ export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
     judge: Gavel,
     girl: Flower2,
     angel: Feather,
+    wolfCub: Baby,
+    guest: DoorOpen,
   }[role];
   return <C size={size} strokeWidth={1.5} />;
 }

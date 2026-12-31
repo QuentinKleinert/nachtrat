@@ -5,8 +5,8 @@ Eine vollständig lokale, deutsche Werwolf-App für **5–18 aktive Personen plu
 ## In zwei Minuten zum Spieleabend
 
 1. **Neue Partie beginnen.** Spielerzahl und optional Moderatorname/PIN einstellen. Der Moderator spielt nicht mit.
-2. Namen in Sitzreihenfolge eingeben oder zeilenweise einfügen. Die Voreinstellung für acht Aktive ist: zwei Wölfe, Seherin/Hexe/Jäger als möglicher Pool, davon genau eine Rolle geheim entfernen. Freie Plätze werden Dorfbewohner.
-3. Hausregeln gemeinsam lesen und **Verbindlich mischen & starten** wählen. Das Gerät reihum geben, zwei Klicks pro Person: **Ich bin … · Karte ansehen → Verstanden · verdecken & weitergeben**. Die Karte bleibt offen, bis die Person sie selbst verdeckt. Der zweite Klick eines Doppelklicks wird ignoriert, damit nie die Karte der nächsten Person aufgeht. Beim Fensterwechsel verdeckt sich die Karte automatisch und lässt sich wieder ansehen. Der Text auf der Karte gilt genau für diese Partie: Siegregel der Wölfe, Wissen der Seherin, Regeln für Amor und das Liebespaar sind schon eingesetzt.
+2. Namen im Uhrzeigersinn eingeben oder zeilenweise einfügen. Unter **Sitzkreis ansehen und tauschen** siehst du, wer neben wem sitzt. Jede markierte Rolle spielt mit, freie Plätze werden Dorfbewohner. Mehr Abwechslung bringt **Zufällig weglassen**, siehe unten.
+3. Den blauen Text vorlesen, die Hausregeln gemeinsam durchgehen und **Verbindlich mischen & starten** wählen. Zählt in der Runde die Sitzordnung (Bär, Fuchs, Ritter oder ein Gaukler, der so eine Kraft haben kann), bestätigt ihr vorher **Wir sitzen so**. Das Gerät reihum geben, zwei Klicks pro Person: **Ich bin … · Karte ansehen → Verstanden · verdecken & weitergeben**. Die Karte bleibt offen, bis die Person sie selbst verdeckt. Der zweite Klick eines Doppelklicks wird ignoriert, damit nie die Karte der nächsten Person aufgeht. Beim Fensterwechsel verdeckt sich die Karte automatisch und lässt sich wieder ansehen. Der Text auf der Karte gilt genau für diese Partie: Siegregel der Wölfe, Wissen der Seherin, Regeln für Amor und das Liebespaar sind schon eingesetzt.
 4. Gerät zurück an den Moderator. Optional Bürgermeister wählen. Den angezeigten Nachtaufrufen folgen, Namen antippen und bestätigen. Die private Einzelansicht zeigt nur die Information für die jeweilige Person. **Verbergen & zum Moderator** und die Escape-Taste führen direkt zurück in die Moderatoransicht mit allen Rollen. Drehe das Gerät deshalb vorher zu dir. Ist eine PIN gesetzt, sperrt sich das Gerät nach jeder Einzelansicht und fragt danach.
 5. Nach **Morgen auswerten** bleiben die Augen geschlossen, bis alle privaten Hinweise einzeln gezeigt oder persönlich bestätigt sind. Erst dann die öffentliche Ansage vorlesen. Nach Jägerschüssen nur die neu Ausgeschiedenen ergänzen. Achte auch dann auf weitere Hinweise, etwa wenn das Vorbild des Wilden Kindes stirbt. Verwende **Öffentliche Ansicht** oder **Öffentlich zeigen**, sobald alle mitlesen dürfen.
 6. Tagsüber diskutieren und abstimmen. Bei **Hände zählen** zeigen alle gleichzeitig auf eine Person. Tippe für jede Hand einmal auf die passende Karte. Zähle die Hand des Bürgermeisters mit und gib bei doppeltem Stimmrecht zusätzlich sein Ziel oder seine Enthaltung an. Die App addiert die zweite Stimme und die Rabenstimmen. Gerade bei Zusatzstimmen müssen alle Hände erfasst werden. Nur bei **Einzeln erfassen** prüft die App für jede Person, ob sie für sich oder ihren Partner gestimmt hat.
@@ -17,6 +17,17 @@ Eine vollständig lokale, deutsche Werwolf-App für **5–18 aktive Personen plu
 
 **Unterbrechen** — Nach jedem bestätigten Schritt wird lokal gespeichert. Nach dem Neuladen „Partie fortsetzen“ und als Moderator öffnen. Unbestätigte Eingaben bleiben beim Wechsel zur privaten Karte, zur öffentlichen Ansicht oder zur PIN-Abfrage erhalten. Neuladen oder ein Wechsel des steuernden Tabs verwirft diese Entwürfe. Der Diskussionstimer speichert eine Ablaufzeit.
 
+## Rollenpool, Stecknadel und Geheimhaltung
+
+- **Zufällig weglassen:** So viele der markierten Rollen fallen geheim weg. „4 von 9 Rollen spielen mit“ zeigt das Ergebnis. Zwei Schwestern oder zwei Wolfsjunge zählen als eine Rolle. Jede Besetzung, die aufgeht, ist gleich wahrscheinlich.
+- **Immer dabei:** Rollen mit Stecknadel fallen nie weg.
+- **Geht es nicht auf,** nennt die App den Engpass und schlägt eine passende Zahl vor. Sie nimmt nie still eine Rolle heraus. Eine Rolle, die in keine mögliche Besetzung passt, wird als Warnung genannt.
+- **Vorlesetext:** „Bei uns spielen zwei Wölfe mit. Sicher dabei: Seherin. Aus acht weiteren Rollen kommen drei ins Spiel. Welche fünf fehlen, bleibt geheim.“ Nur der Moderator sieht, was wirklich fehlt. Fehlende, tote und verbrauchte Rollen werden gleich aufgerufen.
+- **Startkarten offen zeigen** (Hausregel): Einmal vor dem Austeilen sehen alle, welche Karten im Spiel sind, ohne Namen. Die Liste ändert sich danach nicht mehr, auch nicht durch den Dieb.
+- **Rudel kennt eine fehlende Rolle** (Hausregel, nur mit Auslassung): In Nacht 1 zeigst du den Wölfen eine Dorfrolle, die heute niemand hat.
+
+Ältere Partien behalten beim Weiterspielen und bei „Sofort nochmal“ ihre bisherigen Einstellungen, also Dieb mit Reserve und klassischen Flötenspieler.
+
 ## Wenn du zum ersten Mal moderierst
 
 - **Blau heißt laut vorlesen**, alles andere ist nur für dich. Jeder Nachtschritt hat genau einen blauen Text: Erst schließt die vorige Rolle die Augen, dann erwacht die nächste.
@@ -24,6 +35,8 @@ Eine vollständig lokale, deutsche Werwolf-App für **5–18 aktive Personen plu
 - **Scheinaufruf** bedeutet, dass es gerade keine Aktion gibt. Lies den Satz trotzdem vor, warte kurz und geh weiter. So merkt niemand, wer ausgeschieden ist.
 - **Die Hexe** hört jede Nacht dieselben zwei Fragen, auch wenn ihre Tränke verbraucht sind. Sonst wüssten die Wölfe, was sie noch hat. Das Opfer zeigst du ihr nur, solange sie den Heiltrank hat.
 - **Verliebte und Verzauberte** tippst du leise an und liest erst danach den Aufruf vor. Bei den Verzauberten gehören die früher Verzauberten dazu. Den Verliebten kannst du ihr gemeinsames Ziel zeigen.
+- **Der Dieb** zeigt auf eine Person und sieht sofort seine neue Karte. Danach tippst du die bestohlene Person an und zeigst ihr „Dorfbewohner“. Erst wenn beide informiert sind, geht es weiter. Mit dem Engel im Pool passiert das noch vor dem ersten Tag.
+- **Ein oder zwei Finger:** Ist ein Wolfsjunges im Pool, zeigst du den Wölfen jede Nacht, wie viele Häuser sie angreifen dürfen. Der gesprochene Satz ist immer derselbe.
 - **Neue Wölfe** und betroffene Partner einzeln informieren, bevor das Dorf erwacht. Nach bewusstem Schließen der Karte ist die Person abgehakt. Ein Fensterwechsel zählt nicht als Bestätigung.
 - **Richterzeichen** vor dem Einschlafen prüfen. Hat der Richter sein Zeichen gegeben, wähle **Zweite Abstimmung**, solange alle wach sind.
 
@@ -62,7 +75,7 @@ Testpartien werden nur in den isolierten Testbrowsern per normalem JSON-Import g
 
 ## Regelwerk und Siegpriorität
 
-Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter, Jester, Dorfältester, Dorfdepp, Bärenführer, Rabe, Urwolf, Großer böser Wolf, Weißer Werwolf, Wildes Kind, zwei Schwestern, Fuchs, Sündenbock, Flötenspieler, Ritter der rostigen Klinge, Wolfshund, Gaukler, Stotternder Richter, Kleines Mädchen und Engel. Die letzten sieben gibt es bisher nur in der Laptop-Version. Bürgermeister ist ein getrenntes Zusatzamt.
+Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwächter, Jester, Dorfältester, Dorfdepp, Bärenführer, Rabe, Urwolf, Großer böser Wolf, Weißer Werwolf, Wildes Kind, zwei Schwestern, Fuchs, Sündenbock, Flötenspieler, Ritter der rostigen Klinge, Wolfshund, Gaukler, Stotternder Richter, Kleines Mädchen, Engel, Wolfsjunges und Nachtgast. Die letzten neun gibt es bisher nur in der Laptop-Version. Bürgermeister ist ein getrenntes Zusatzamt.
 
 - **Seherin:** Je nach Hausregel erfährt sie die genaue Rolle, **gut oder böse** oder nur Werwolf / kein Werwolf. Böse sind alle Wölfe (auch Infizierte und Übergelaufene), der Jester und der Flötenspieler. Der Engel ist gut, weil er nach der ersten Nacht zum Dorf gehört.
 
@@ -77,13 +90,16 @@ Umgesetzt sind Werwolf, Dorfbewohner, Seherin, Hexe, Jäger, Amor, Dieb, Leibwä
 - **Schwestern:** Zwei Karten. In der ersten Nacht erkennen sie einander.
 - **Fuchs:** Erfährt, ob eine Person oder einer ihrer beiden nächsten lebenden Sitznachbarn zum Rudel gehört. Bei „Nein“ verliert er seine Fähigkeit.
 - **Sündenbock:** Endet eine Tagesabstimmung unentschieden, scheidet er aus. Es gibt dann keine Stichwahl und keinen Stichentscheid.
-- **Flötenspieler:** Verzaubert als Letzter in der Nacht zwei Personen. Danach öffnen alle Verzauberten kurz die Augen. Leben nur noch er und Verzauberte, gewinnt er allein. Im eigenständigen Paar-Team oder beim Rudel verzaubert er nicht mehr. Das Dorf gewinnt auch dann, wenn er noch lebt.
-- **Ritter der rostigen Klinge:** Reißen ihn die Wölfe, stirbt in der Nacht darauf der nächste Wolf im Uhrzeigersinn (Sitzreihenfolge). Schutz und Heiltrank helfen dagegen nicht. Stirbt dieser Wolf schon vorher, passiert nichts mehr.
+- **Flötenspieler:** Zwei Regeln zur Wahl. **Still** (neue Runden): Er verzaubert vor den Wölfen genau eine Person, niemand erfährt davon. **Klassisch:** Er verzaubert zuletzt zwei Personen, danach öffnen alle Verzauberten kurz die Augen. Leben nur noch er und Verzauberte, gewinnt er allein, auch nach einer Tageswahl. Stirbt sein Ziel in derselben Nacht, gibt es keinen Ersatz. Im eigenständigen Paar-Team oder beim Rudel verzaubert er nicht mehr. Das Dorf gewinnt auch dann, wenn er noch lebt.
+- **Ritter der rostigen Klinge:** Reißen ihn die Wölfe, stirbt in der Nacht darauf der nächste Wolf im Uhrzeigersinn (Sitzreihenfolge). Schutz und Heiltrank helfen dagegen nicht. Stirbt dieser Wolf schon vorher, passiert nichts mehr. Mit der Hausregel „ausgeloster Wolf“ trifft es stattdessen einen zufälligen lebenden Wolf. Das Los steht seit dem Mischen fest und ändert sich durch „Zurück“ oder Neuladen nicht.
 - **Verliebter Wolf:** Ein Verliebter darf seinem Partner nicht schaden, das übrige Rudel schon. Die Wölfe dürfen den Partner eines Rudelmitglieds deshalb wählen, dann sterben beide. Ist der Verliebte der einzige Wolf, steht der Partner nicht zur Wahl. Der Große böse Wolf verschont nur den eigenen Partner.
 - **Wolfshund:** Entscheidet sich in Nacht 1 vor Amor endgültig für Dorf oder Wölfe und jagt als Wolf sofort mit. Er kommt zur eingestellten Wolfszahl dazu.
 - **Gaukler:** Bekommt drei zufällige Karten aus Seherin, Fuchs, Leibwächter, Rabe, Jäger, Dorfältester, Bärenführer und Ritter, aber nur solche, die nicht ausgewählt sind. So gibt es keine Fähigkeit doppelt. Sind weniger als drei frei, lässt sich die Runde nicht starten und die Einrichtung erklärt, warum. Jede Karte wirkt eine Nacht und den Tag danach.
 - **Stotternder Richter:** Vereinbart in Nacht 1 ein Zeichen. Danach kann der Moderator einmal pro Partie direkt nach einer Abstimmung **Zweite Abstimmung** wählen, solange der Richter lebt.
 - **Kleines Mädchen:** Darf blinzeln, während die Wölfe wach sind. Wird es erwischt, wählt der Moderator es einfach als Opfer.
+- **Dieb:** Zwei Regeln zur Wahl. **Er bestiehlt eine Person** (neue Runden): Er übernimmt ihre Rolle samt Ziel, Tränken oder Gauklerblatt, sie wird Dorfbewohner. Die Wolfszahl bleibt gleich, der Tausch zählt nie als Tod. **Zwei Reservekarten** (bisherige Regel): Wölfe, Dieb, beide Schwestern und festgesteckte Rollen liegen nie in der Reserve.
+- **Wolfsjunges:** Ein oder zwei Junge ersetzen normale Wölfe, mindestens ein normaler Werwolf muss übrig bleiben. Stirbt ein Junges, darf das Rudel in der nächsten Nacht zwei verschiedene Häuser angreifen, solange ein normaler Werwolf lebt. Zwei tote Junge ergeben zwei Nächte mit je einem Zusatzangriff. Verzicht und Schutz verbrauchen ihn. Nur das erste Opfer kann geheilt oder infiziert werden. Diebstahl, Korrektur oder ein erfolgloser Angriff lösen nichts aus.
+- **Nachtgast:** Schläft jede Nacht bei einer anderen Person, nie zweimal hintereinander bei derselben. Sein Haus steht dann leer: Angriff, Gift und Infektion gehen dort ins Leere, ein Trank ist trotzdem verbraucht. Rudel, zweiter Angriff, Großer böser Wolf, Weißer Werwolf und Hexengift treffen alle, die im Haus schlafen. Schutz gilt nur für die geschützte Person, Heilung rettet das ganze Haus, angesteckt wird nur der Bewohner. Schuss, Rost und Liebestod treffen nur die Person. Ist kein erlaubtes Haus übrig, bleibt er daheim und ist dort angreifbar.
 - **Engel:** Die Partie beginnt mit einem Tag (gegebenenfalls nach der Bürgermeisterwahl). Stirbt er an diesem Tag oder in Nacht 1, gewinnt er allein, sonst gehört er ab Tag 2 zum Dorf. Eine Moderator-Korrektur zählt nicht.
 - **Bürgermeister:** Je nach Hausregel eine Stimme mit Stichentscheid oder eine doppelte Stimme (offiziell) und dann Stichwahl bei Gleichstand.
 
@@ -104,7 +120,7 @@ Eine Todesauflösung ist ein gespeicherter Zustand: primäre Opfer gleichzeitig 
 
 Verstorbene Dorf-/Wolfteammitglieder gewinnen mit. Ein Wolf im eigenständigen Paar-Team bleibt für Nacht und Seherin Wolf, ist aber nicht mehr im normalen Wolf-Siegteam. Jester im eigenständigen Paar-Team hat kein Soloziel; im Modus „Nur verbunden“ bleibt sein Abstimmungssieg erhalten.
 
-Der Dieb erhält zwei kontrollierte Reservekarten ohne Wolf/Dieb. Alle Wölfe und der Dieb sind garantiert aktiv verteilt; Spezialrollen dürfen in der Reserve liegen. Übernommene Fähigkeiten gelten noch in derselben ersten Nacht. Zufall: Fisher-Yates mit `crypto.getRandomValues` und Rejection Sampling; Tests verwenden feste Seeds.
+Zufall: Fisher-Yates und faire Auslassung mit `crypto.getRandomValues` und Rejection Sampling; Tests verwenden feste Seeds.
 
 ## Speicherung, Privatheit und Grenzen
 

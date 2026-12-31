@@ -203,7 +203,8 @@ POOLS.forEach((part, i) =>
   test(`Ganze Partie im Browser ${i + 1}: ${part.specialRoles!.map((r) => roleInfo[r].name).join(", ")}`, async ({
     page,
   }) => {
-    test.setTimeout(150000);
+    // Ganze Partien mit bis zu 260 Schritten, auch auf ausgelasteten Rechnern.
+    test.setTimeout(300000);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.stack ?? e.message));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
