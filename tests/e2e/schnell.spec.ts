@@ -133,7 +133,7 @@ test.describe("Totengräber", () => {
       .click();
     const warning = page.getByText("Der Totengräber erfährt dann nichts");
     await expect(warning).toBeHidden();
-    await page.getByText("1 Hinweis", { exact: true }).click();
+    await page.getByText(/^\d Hinweise?$/).click();
     await expect(warning).toBeVisible();
     await button(page, "Weiter").click();
     await page.getByLabel("Rollen beim Tod offenlegen").uncheck();

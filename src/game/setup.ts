@@ -131,14 +131,14 @@ export function combinations(
   {
     keep = [],
     ignore,
-    spare = 0,
+    spare = { seats: 0, wolves: 0 },
     cost = () => [],
     caps = [],
   }: {
     keep?: SpecialRole[];
     ignore?: "seats" | "wolves";
     /** So viele Karten zu viel sind erlaubt, weil später noch welche wegfallen. */
-    spare?: number;
+    spare?: { seats: number; wolves: number };
     /** Weitere Größen je Rolle mit Obergrenze, zum Beispiel Nachtaufrufe. */
     cost?: (r: SpecialRole) => number[];
     caps?: number[];
@@ -151,9 +151,11 @@ export function combinations(
   const optional = c.specialRoles.filter((r) => !fixed.includes(r));
   const free = c.names.length - c.wolfCount;
   type Load = { seats: number; wolves: number; cub: boolean; more: number[] };
+  const sizes = new Map(
+    c.specialRoles.map((r) => [r, { ...groupSize(c, r), more: cost(r) }]),
+  );
   const plus = (a: Load, r: SpecialRole): Load => {
-    const g = groupSize(c, r);
-    const more = cost(r);
+    const { more, ...g } = sizes.get(r)!;
     return {
       seats: a.seats + g.seats,
       wolves: a.wolves + g.wolves,
@@ -169,11 +171,11 @@ export function combinations(
   });
   const memo = new Map<string, number>();
   const count = (i: number, left: number, load: Load): number => {
-    if (ignore !== "seats" && load.seats > free + spare) return 0;
+    if (ignore !== "seats" && load.seats > free + spare.seats) return 0;
     // Zum Wolfsjungen gehört immer mindestens ein normaler Werwolf.
     if (
       ignore !== "wolves" &&
-      load.wolves > c.wolfCount + spare - (load.cub ? 1 : 0)
+      load.wolves > c.wolfCount + spare.wolves - (load.cub ? 1 : 0)
     )
       return 0;
     if (load.more.some((x, k) => x > caps[k])) return 0;

@@ -5,7 +5,6 @@ import {
   combinations,
   cryptoRandom,
   houseRules,
-  poolPlan,
   validateSetup,
 } from "../game/setup";
 import type { Config, Random, SpecialRole } from "../game/types";
@@ -28,9 +27,14 @@ export const regularCalls = (c: Config) => {
 /** Alle Auswahlen dieser Größe, die aufgehen könnten. */
 function selections(c: Config, size: number, limit: number | null) {
   const pack = nightCalls({ ...c, specialRoles: [] });
+  const { omit, cubs } = houseRules(c);
+  const pair = (r: SpecialRole) => (omit && c.specialRoles.includes(r) ? 1 : 0);
   return combinations(c, c.specialRoles.length - size, {
     // Was später geheim wegfällt, braucht weder Platz noch Wolf.
-    spare: 2 * houseRules(c).omit,
+    spare: {
+      seats: omit + pair("sister"),
+      wolves: omit + (cubs === 2 ? pair("wolfCub") : 0),
+    },
     cost: (r) => {
       const { even, odd } = roleCalls(c, r);
       return [even, odd];
@@ -53,11 +57,12 @@ function attempt(c: Config, size: number, limit: number | null, rng: Random) {
   if (!pool.total) return null;
   // Freie Gauklerkarten und das spätere Weglassen lassen sich nicht je Rolle
   // zählen. Deshalb neu ziehen, was daran scheitert: So bleibt es fair.
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 200; i++) {
     const gone = pool.draw(rng);
     const roles = c.specialRoles.filter((r) => !gone.includes(r));
     const config = next(c, roles);
-    if (!poolPlan(config).total) continue;
+    // Erst die schnelle Prüfung: So bleibt auch ein großer Vorrat flüssig.
+    if (!combinations(config, houseRules(config).omit).total) continue;
     if (!validateSetup(config).errors.some((e) => !e.includes("Name")))
       return roles;
   }

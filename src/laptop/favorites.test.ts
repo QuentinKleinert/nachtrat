@@ -189,6 +189,42 @@ describe("Aus Favoriten auslosen", () => {
     });
     expect(drawFavorites(small, 5, null, rng).roles).toHaveLength(5);
   });
+  it("rechnet auch mit allen Rollen als Favoriten schnell", () => {
+    const rng = seededRandom(2);
+    const slow: string[] = [];
+    for (const n of [5, 12, 18])
+      for (const wolfCount of n === 5 ? [1, 2] : [1, 4])
+        for (const size of [1, 9, 20, 28])
+          for (const limit of [null, 1, 5])
+            for (const omitCount of [0, 2, 6]) {
+              const c = setup(n, {
+                specialRoles: specials,
+                omitCount,
+                wolfCount,
+                wolfCubCount: 2,
+              });
+              const start = performance.now();
+              const result = drawFavorites(c, size, limit, rng);
+              const ms = performance.now() - start;
+              const what = JSON.stringify({
+                n,
+                wolfCount,
+                size,
+                limit,
+                omitCount,
+              });
+              if (ms > 1500) slow.push(`${Math.round(ms)} ms ${what}`);
+              // Der angebotene Ausweg funktioniert immer.
+              if (!result.roles && result.fix)
+                expect(
+                  "size" in result.fix
+                    ? drawFavorites(c, result.fix.size, limit, rng).roles
+                    : drawFavorites(c, size, result.fix.limit, rng).roles,
+                  what,
+                ).not.toBeNull();
+            }
+    expect(slow).toEqual([]);
+  }, 60000);
   it("sagt den gezogenen Kreis an, aber nicht, was darin fehlt", () => {
     const c = setup(9, {
       specialRoles: ["seer", "witch", "hunter", "fox", "bearTamer"],
