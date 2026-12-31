@@ -311,12 +311,14 @@ function checkStep(s: GameState) {
     ),
     "Flötenspieler verzaubert sich selbst",
   );
-  // Eins gegen eins vor der Nacht: weiter geht es nur mit echter Chance.
+  // Eins gegen eins vor der Nacht: weiter geht es nur mit echter Chance. Mit
+  // dem Weißen Werwolf wird immer ausgespielt, er jagt auch das Rudel.
   if (
     s.config.wolfWin === "early" &&
     s.phase === "nightIntro" &&
     s.round > 1 &&
-    alive(s).length === 2
+    alive(s).length === 2 &&
+    !alive(s).some((p) => p.role === "whiteWolf")
   )
     must(
       !wolvesForceWin(s),

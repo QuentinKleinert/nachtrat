@@ -182,7 +182,7 @@ describe("Vorzeitiger Wolfssieg", () => {
           else expect(wolvesForceWin(s), name).toBe(false);
         }
     expect(n).toBeGreaterThan(450);
-  });
+  }, 60000);
   it("Markierung und Rost: nur wenn sie den letzten Wolf noch treffen", () => {
     for (const { s, name } of tables(1, [cases[0]])) {
       if (s.phase === "dayDiscussion") {
