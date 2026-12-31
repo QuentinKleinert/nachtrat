@@ -42,6 +42,9 @@ import {
   privateNotices,
 } from "../laptop/moderation";
 import { ReadAloud, PrivateLabel } from "./Cues";
+import { Recipients } from "./Recipients";
+import { hasBonusBite } from "../game/rules";
+import { startsWithDay, thiefSteals } from "../game/setup";
 import { useDraft } from "./Drafts";
 import { canJudge } from "../game/reducer";
 import { roleInfo, nightNames, seerModes } from "../content/roles";
@@ -208,7 +211,8 @@ export function ModeratorScreen({
             <span>
               Ausgelassen{" "}
               <b>
-                {s.omittedRole ? roleInfo[s.omittedRole].name : "keine Rolle"}
+                {s.omittedRoles.map((r) => roleInfo[r].name).join(", ") ||
+                  "keine Rolle"}
               </b>
             </span>
           </div>
@@ -222,15 +226,21 @@ export function ModeratorScreen({
           )}
           {s.phase === "nightIntro" && (
             <>
-              <Eyebrow>Bereit für Nacht {s.round + 1}</Eyebrow>
+              <Eyebrow>
+                {s.prelude
+                  ? "Vor dem ersten Tag"
+                  : `Bereit für Nacht ${s.round + 1}`}
+              </Eyebrow>
               <div className="phase-heading">
                 <span className="phase-icon">
                   <Moon size={29} />
                 </span>
                 <h1>
-                  {canJudge(s)
-                    ? "Vor der nächsten Nacht."
-                    : "Die Nacht beginnt."}
+                  {s.prelude
+                    ? "Zuerst kommt der Dieb."
+                    : canJudge(s)
+                      ? "Vor der nächsten Nacht."
+                      : "Die Nacht beginnt."}
                 </h1>
               </div>
               {canJudge(s) && (
@@ -255,7 +265,7 @@ export function ModeratorScreen({
                   </div>
                 </div>
               )}
-              {s.config.mayorEnabled && !s.mayorId && (
+              {s.config.mayorEnabled && !s.mayorId && !s.prelude && (
                 <button
                   className="secondary"
                   onClick={() => send({ type: "ELECT_MAYOR" })}
@@ -317,7 +327,9 @@ export function ModeratorScreen({
                     className="primary"
                     onClick={() => send({ type: "BEGIN_NIGHT" })}
                   >
-                    Nacht {s.round + 1} beginnen
+                    {s.prelude
+                      ? "Alle Augen sind zu"
+                      : `Nacht ${s.round + 1} beginnen`}
                     <ArrowRight size={18} />
                   </button>
                 </div>
@@ -337,6 +349,22 @@ export function ModeratorScreen({
                     <span>Wolfsangriff</span>
                     <strong>{name(s.nightDraft.wolfTarget)}</strong>
                   </div>
+                  {hasBonusBite(s) && (
+                    <div>
+                      <span>Zweiter Angriff</span>
+                      <strong>{name(s.nightDraft.bonusTarget)}</strong>
+                    </div>
+                  )}
+                  {inNight("guest") && (
+                    <div>
+                      <span>Nachtgast schläft bei</span>
+                      <strong>
+                        {s.nightDraft.visitTarget
+                          ? name(s.nightDraft.visitTarget)
+                          : "sich zu Hause"}
+                      </strong>
+                    </div>
+                  )}
                   {(inNight("bodyguard") || s.actorRole === "bodyguard") && (
                     <div>
                       <span>Leibwächterschutz</span>
@@ -461,6 +489,7 @@ export function ModeratorScreen({
                 <h1>Die Wahrheit sitzt mit am Tisch.</h1>
               </div>
               <ReadAloud>
+                {eyesOpen(s) && "Alle öffnen wieder die Augen. "}
                 {s.mayorId
                   ? `${name(s.mayorId)} führt als Bürgermeister durch das Gespräch.`
                   : "Das Dorf berät sich. Lasst alle zu Wort kommen."}
@@ -791,7 +820,7 @@ function ResolutionPanel({
 }) {
   const res = s.resolution!;
   const morning = res.source === "night" && !res.announced;
-  const [informed, setInformed] = useDraft("informed", []);
+  const [informed] = useDraft("informed", []);
   const notices = privateNotices(s);
   const pending = notices.filter(({ person }) => !informed.includes(person.id));
   const { previous, fresh } = deathGroups(s);
@@ -842,52 +871,22 @@ function ResolutionPanel({
                   : "Bitte alle kurz, die Augen zu schließen. Informiere jede Person einzeln und unauffällig. Erst danach schauen alle wieder auf."}
               </p>
             )}
-            {notices.map(({ person, kind }) => {
-              const done = informed.includes(person.id);
-              const mark = () =>
-                setInformed([...new Set([...informed, person.id])]);
-              const wolf = kind === "wolf";
-              return (
-                <div key={person.id} className="notice-recipient">
-                  <p>
-                    {person.name}{" "}
-                    {wolf
-                      ? "gehört ab jetzt heimlich zum Rudel."
-                      : "erfährt das aktuelle Paarziel."}
-                  </p>
-                  <div className="button-row">
-                    <button
-                      className="secondary"
-                      onClick={() =>
-                        showPrivate({
-                          ...noticeCard(s, person, kind),
-                          onDismiss: mark,
-                        })
-                      }
-                    >
-                      {wolf ? <Eye size={16} /> : <Heart size={16} />}
-                      {wolf ? "Privat zeigen · " : "Paarziel für "}
-                      {person.name}
-                    </button>
-                    <label className="notice-check">
-                      <input
-                        type="checkbox"
-                        checked={done}
-                        aria-label={person.name + " informiert"}
-                        onChange={() =>
-                          done
-                            ? setInformed(
-                                informed.filter((id) => id !== person.id),
-                              )
-                            : mark()
-                        }
-                      />
-                      {done ? "Informiert" : "Schon persönlich informiert"}
-                    </label>
-                  </div>
-                </div>
-              );
-            })}
+            <Recipients
+              showPrivate={showPrivate}
+              notices={notices.map(({ person, kind }) => ({
+                person,
+                text:
+                  kind === "wolf"
+                    ? `${person.name} gehört ab jetzt heimlich zum Rudel.`
+                    : `${person.name} erfährt das aktuelle Paarziel.`,
+                button:
+                  kind === "wolf"
+                    ? `Privat zeigen · ${person.name}`
+                    : `Paarziel für ${person.name}`,
+                icon: kind === "wolf" ? <Eye size={16} /> : <Heart size={16} />,
+                message: noticeCard(s, person, kind),
+              }))}
+            />
             {pending.length > 0 && (
               <p role="status">
                 Noch offen · {pending.map((n) => n.person.name).join(", ")}
@@ -1005,8 +1004,7 @@ function MorningNews({ s }: { s: GameState }) {
     <div className="morning-news">
       {s.bearGrowl && (
         <p>
-          <PawPrint size={18} /> Der Bär hat gebrummt: Neben dem Bärenführer saß
-          heute Morgen ein Werwolf.
+          <PawPrint size={18} /> Der Bär hat gebrummt.
         </p>
       )}
       {raven && (
@@ -1174,6 +1172,7 @@ function VotePanel({
       </Eyebrow>
       <h1>{mayor ? "Wer führt euren Dorfrat?" : "Das Dorf hat die Wahl."}</h1>
       <ReadAloud>
+        {eyesOpen(s) && !v.runoff && "Alle öffnen wieder die Augen. "}
         {mayor
           ? "Wählt euren Bürgermeister. Ihr dürft euch selbst oder euren Partner wählen."
           : "Zeigt gleichzeitig auf eine andere Person oder enthaltet euch."}
@@ -1437,7 +1436,7 @@ export function ResultScreen({
                         : roleInfo[p.role].team}
                   </span>
                   {p.initialRole !== p.role && (
-                    <small>Als Dieb gestartet</small>
+                    <small>Ausgeteilt als {roleInfo[p.initialRole].name}</small>
                   )}
                 </div>
                 {r.winners.includes(p.id) && (
@@ -1447,8 +1446,9 @@ export function ResultScreen({
             ))}
           </div>
           <p>
-            Ausgelassene Rolle:{" "}
-            {s.omittedRole ? roleInfo[s.omittedRole].name : "keine"}. Reserve:{" "}
+            Ausgelassen:{" "}
+            {s.omittedRoles.map((r) => roleInfo[r].name).join(", ") || "keine"}.
+            Reserve:{" "}
             {s.reserveCards.length
               ? s.reserveCards.map((r) => roleInfo[r].name).join(", ")
               : "keine"}
@@ -1478,3 +1478,10 @@ export function ResultScreen({
     </div>
   );
 }
+/** Direkt nach dem Diebstahl vor dem ersten Tag schläft das Dorf noch. */
+const eyesOpen = (s: GameState) =>
+  s.round === 0 &&
+  !s.dayVotes &&
+  thiefSteals(s.config) &&
+  startsWithDay(s.config) &&
+  (s.phase === "mayorElection" || !s.config.mayorEnabled);

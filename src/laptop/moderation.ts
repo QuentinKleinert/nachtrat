@@ -1,10 +1,19 @@
 import { getNightSchedule, pack, partner, teamOf } from "../game/rules";
 import { nightNames } from "../content/roles";
-import type { GameCore, GameState, NightStep, Player } from "../game/types";
+import { houseRules } from "../game/setup";
+import type {
+  Config,
+  GameCore,
+  GameState,
+  NightStep,
+  Player,
+} from "../game/types";
 
 // Öffentliche Sätze hängen nur vom Aufruf ab. Weder Namen noch die Anzahl
 // möglicher Ziele oder verfügbare Kräfte dürfen den Scheinaufruf verraten.
-export const wakeCalls: Record<NightStep, string> = {
+const wakeCalls: Record<NightStep, string> = {
+  stolen: "Wen ich gerade angetippt habe, der öffnet kurz die Augen.",
+  guest: "Der Nachtgast erwacht und sucht sich ein Haus für diese Nacht.",
   thief: "Der Dieb erwacht und sieht sich die Karten an.",
   wolfHound:
     "Der Wolfshund erwacht. Daumen hoch für das Dorf, Daumen runter für die Wölfe.",
@@ -31,6 +40,20 @@ export const wakeCalls: Record<NightStep, string> = {
   charmed:
     "Alle, die ich gerade angetippt habe, sind verzaubert. Öffnet jetzt die Augen und schaut euch um.",
 };
+/**
+ * Der Aufruf hängt nur von den angekündigten Regeln ab. Ob eine Rolle fehlt, tot
+ * ist oder heute mehr darf als sonst, ist nicht zu hören.
+ */
+export function wakeCall(c: Config, step: NightStep) {
+  const rules = houseRules(c);
+  if (step === "thief" && rules.thief === "steal")
+    return "Der Dieb erwacht und zeigt auf eine Person.";
+  if (step === "piper" && rules.piper === "silent")
+    return "Der Flötenspieler erwacht und zeigt auf eine Person.";
+  if (step === "werewolf" && rules.cubs)
+    return "Die Wölfe erwachen. Ich zeige euch, wie viele Häuser ihr heute angreift. Einigt euch lautlos.";
+  return wakeCalls[step];
+}
 const plural: NightStep[] = ["werewolf", "lovers", "sisters", "charmed"];
 export const verb = (step: NightStep, one: string, many: string) =>
   plural.includes(step) ? many : one;
@@ -38,16 +61,23 @@ export const verb = (step: NightStep, one: string, many: string) =>
 export const sleepCall = (step: NightStep) =>
   `${nightNames[step]} ${verb(step, "schließt", "schließen")} wieder die Augen.`;
 export const needsSignal = (step: NightStep) =>
-  step === "lovers" || step === "charmed";
+  step === "stolen" || step === "lovers" || step === "charmed";
 
 function phantomReason(s: GameCore, step: NightStep) {
   if (step === "lovers") return "Amor hat kein Paar verbunden.";
   if (step === "werewolf") return "Kein Mitglied des Rudels ist mehr im Spiel.";
   const role =
-    step === "charmed" ? "piper" : step === "sisters" ? "sister" : step;
+    step === "charmed"
+      ? "piper"
+      : step === "sisters"
+        ? "sister"
+        : step === "stolen"
+          ? "thief"
+          : step;
+  if (step === "stolen") return "Heute hat niemand gestohlen.";
   const person = s.players.find((p) => p.role === role);
   if (!person) {
-    if (role === s.omittedRole)
+    if (s.omittedRoles.some((r) => r === role))
       return "Diese Rolle wurde beim Mischen ausgelassen.";
     return "Diese Rolle wurde nicht übernommen und liegt in der Reserve.";
   }
@@ -91,13 +121,15 @@ export function nightGuide(s: GameCore) {
       : s.players.filter(
           (p) =>
             p.alive &&
-            (step === "lovers"
-              ? s.lovers?.includes(p.id)
-              : step === "sisters"
-                ? p.role === "sister"
-                : step === "charmed"
-                  ? s.charmed.includes(p.id)
-                  : p.id === item.actorId),
+            (step === "stolen"
+              ? p.id === s.theft?.target
+              : step === "lovers"
+                ? s.lovers?.includes(p.id)
+                : step === "sisters"
+                  ? p.role === "sister"
+                  : step === "charmed"
+                    ? s.charmed.includes(p.id)
+                    : p.id === item.actorId),
         );
   return {
     item,

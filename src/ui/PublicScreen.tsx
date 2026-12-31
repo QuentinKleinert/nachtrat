@@ -75,9 +75,11 @@ export function PublicScreen({
               Gemeinsam im Dorf ·{" "}
               {view.result
                 ? "Spielende"
-                : night
-                  ? `Nacht ${view.phase === "nightIntro" ? view.round + 1 : view.round}`
-                  : `Tag ${view.day}`}
+                : view.prelude
+                  ? "Vor dem ersten Tag"
+                  : night
+                    ? `Nacht ${view.phase === "nightIntro" ? view.round + 1 : view.round}`
+                    : `Tag ${view.day}`}
             </Eyebrow>
             {view.result ? (
               <>
@@ -224,6 +226,12 @@ export function PublicScreen({
           </>
         )}
       </main>
+      {view.startList && !night && (
+        <p className="public-start">
+          Am Anfang im Spiel:{" "}
+          {view.startList.map((x) => `${x.count} × ${x.name}`).join(" · ")}
+        </p>
+      )}
       <footer className="public-footer">
         Die Nacht hat viele Geheimnisse. Dieser Bildschirm verrät keines.
       </footer>

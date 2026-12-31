@@ -12,7 +12,7 @@ import type {
 } from "./types";
 import { WOLF_ROLES } from "./types";
 import { roleInfo, calls } from "../content/roles";
-import { startsWithDay } from "./setup";
+import { houseRules, startsWithDay, thiefSteals } from "./setup";
 export const alive = (s: GameCore) => s.players.filter((p) => p.alive);
 /** Gehört zum Rudel: Wolfskarte, vom Urwolf infiziert oder verwandeltes Wildes Kind. */
 export const isWolf = (s: GameCore, p: Player) =>
@@ -78,6 +78,8 @@ export type TargetAction =
   | "whiteWolf"
   | "fox"
   | "wildChild"
+  | "thief"
+  | "guest"
   | "piper"
   | "witch"
   | "hunter"
@@ -112,9 +114,11 @@ export function getLegalTargets(
       action === "seer" ||
       action === "raven" ||
       action === "fox" ||
-      action === "wildChild"
+      action === "wildChild" ||
+      action === "thief"
     )
       return p.id !== a;
+    if (action === "guest") return p.id !== a && p.id !== s.lastHost;
     if (action === "cupid") return s.config.cupidSelf !== false || p.id !== a;
     if (action === "successor" || action === "mayor")
       return p.id !== s.idiotRevealed;
@@ -128,6 +132,7 @@ export function getLegalTargets(
 }
 const order: NightStep[] = [
   "thief",
+  "stolen",
   // Vor Amor: So steht fest, ob die Verliebten zu verschiedenen Seiten gehören.
   "wolfHound",
   "cupid",
@@ -139,6 +144,7 @@ const order: NightStep[] = [
   "fox",
   "actor",
   "bodyguard",
+  "guest",
   "werewolf",
   "urwolf",
   "bigBadWolf",
@@ -148,8 +154,16 @@ const order: NightStep[] = [
   "piper",
   "charmed",
 ];
+/** Der stille Flötenspieler kommt vor der Jagd, der klassische ganz zuletzt. */
+const orderFor = (s: GameCore): NightStep[] =>
+  houseRules(s.config).piper === "classic"
+    ? order
+    : order
+        .filter((x) => x !== "piper" && x !== "charmed")
+        .flatMap((x): NightStep[] => (x === "werewolf" ? ["piper", x] : [x]));
 const FIRST_NIGHT: NightStep[] = [
   "thief",
+  "stolen",
   "cupid",
   "lovers",
   "wildChild",
@@ -162,11 +176,17 @@ export const wolfHasDied = (s: GameCore) =>
   s.players.some((p) => !p.alive && isWolf(s, p));
 function stepActor(s: GameCore, step: NightStep) {
   if (step === "werewolf") return pack(s)[0];
-  if (step === "lovers" || step === "sisters" || step === "charmed")
+  if (
+    step === "stolen" ||
+    step === "lovers" ||
+    step === "sisters" ||
+    step === "charmed"
+  )
     return undefined;
   return actor(s, step);
 }
 function stepPhantom(s: GameCore, step: NightStep) {
+  if (step === "stolen") return !s.theft;
   if (step === "lovers") return !s.lovers;
   if (step === "sisters") return !actor(s, "sister");
   if (step === "charmed")
@@ -184,8 +204,14 @@ function stepPhantom(s: GameCore, step: NightStep) {
   return false;
 }
 export function getNightSchedule(s: GameCore) {
-  return order
+  const steals = thiefSteals(s.config);
+  return orderFor(s)
     .filter((step) => {
+      if (step === "stolen" && !steals) return false;
+      const theft = step === "thief" || step === "stolen";
+      // Mit dem Engel kommt der Diebstahl vor dem ersten Tag, nie zweimal.
+      if (s.prelude) return theft && steals;
+      if (theft && steals && startsWithDay(s.config)) return false;
       if (s.round !== 1 && FIRST_NIGHT.includes(step)) return false;
       if (step === "whiteWolf" && s.round % 2 !== 0) return false;
       if (step === "werewolf") return true;
@@ -193,7 +219,12 @@ export function getNightSchedule(s: GameCore) {
         return !!s.lovers || s.config.specialRoles.includes("cupid");
       if (step === "sisters")
         return !!actor(s, "sister") || s.config.specialRoles.includes("sister");
-      const role: Role = step === "charmed" ? "piper" : (step as Role);
+      const role: Role =
+        step === "charmed"
+          ? "piper"
+          : step === "stolen"
+            ? "thief"
+            : (step as Role);
       return (
         !!actor(s, role) || s.config.specialRoles.includes(role as SpecialRole)
       );
@@ -207,9 +238,11 @@ export function getNightSchedule(s: GameCore) {
 }
 export function nextNightStep(s: GameCore, after?: NightStep) {
   const schedule = getNightSchedule(s);
+  const sequence = orderFor(s);
   return (
-    schedule.find((x) => !after || order.indexOf(x.step) > order.indexOf(after))
-      ?.step ?? null
+    schedule.find(
+      (x) => !after || sequence.indexOf(x.step) > sequence.indexOf(after),
+    )?.step ?? null
   );
 }
 export function seerInformation(s: GameCore, target: string) {
@@ -246,6 +279,17 @@ export function witchInformation(s: GameCore) {
       s.potions.heal && !s.nightDraft.infect ? s.nightDraft.wolfTarget : null,
   };
 }
+/** Rächt das Rudel heute ein Wolfsjunges? Dafür muss ein normaler Wolf leben. */
+export const hasBonusBite = (s: GameCore) =>
+  !!actor(s, "werewolf") && (s.revenge ?? []).some((r) => r.night <= s.round);
+/** Wer heute Nacht in diesem Haus schläft. Der Nachtgast ist bei sich nie da. */
+export function occupants(s: GameCore, d: NightDraft, house: string) {
+  const guest = d.visitTarget ? actor(s, "guest")?.id : undefined;
+  return [
+    ...(house === guest ? [] : [house]),
+    ...(guest && d.visitTarget === house ? [guest] : []),
+  ];
+}
 export function resolveNight(d: NightDraft, s: GameCore) {
   const deaths: Record<string, Cause[]> = {};
   const add = (id: string, cause: Cause) => {
@@ -262,13 +306,24 @@ export function resolveNight(d: NightDraft, s: GameCore) {
     else if (victim?.role === "actor" && s.actorRole === "elder") return;
     else add(id, "wolf_attack");
   };
+  // Bisse und Gift treffen alle, die gerade in dem Haus schlafen. Schutz und
+  // Zähigkeit gelten trotzdem nur für die einzelne Person.
+  const strike = (house: string | null | undefined) =>
+    house && occupants(s, d, house).forEach(attack);
   let converted: string | null = null;
   if (d.wolfTarget && d.infect) {
-    if (d.guardTarget !== d.wolfTarget) converted = d.wolfTarget;
-  } else if (!d.heal) attack(d.wolfTarget);
-  if (d.bigWolfTarget !== d.wolfTarget) attack(d.bigWolfTarget);
-  attack(d.whiteTarget);
-  if (d.poisonTarget) add(d.poisonTarget, "witch_poison");
+    // Angesteckt wird nur, wer dort wohnt und auch zu Hause ist.
+    if (
+      d.guardTarget !== d.wolfTarget &&
+      occupants(s, d, d.wolfTarget).includes(d.wolfTarget)
+    )
+      converted = d.wolfTarget;
+  } else if (!d.heal) strike(d.wolfTarget);
+  strike(d.bonusTarget);
+  if (d.bigWolfTarget !== d.wolfTarget) strike(d.bigWolfTarget);
+  strike(d.whiteTarget);
+  if (d.poisonTarget)
+    occupants(s, d, d.poisonTarget).forEach((id) => add(id, "witch_poison"));
   // Gegen den Rost der letzten Nacht hilft weder Schutz noch Heiltrank.
   if (alive(s).some((p) => p.id === s.rustTarget)) add(s.rustTarget!, "rust");
   return {
@@ -278,6 +333,7 @@ export function resolveNight(d: NightDraft, s: GameCore) {
       poison: s.potions.poison && !d.poisonTarget,
     },
     guardPreviousTarget: d.guardTarget,
+    lastHost: d.visitTarget,
     elderHit,
     ravenMark: d.ravenTarget ?? null,
     converted,
@@ -315,6 +371,10 @@ export function applyDeaths(
       teamOf(s, p) === "jester"
     )
       res.jesterWinner = id;
+    // Ein getötetes Wolfsjunges rächt das Rudel in der nächsten Nacht. Ein
+    // Rollentausch oder eine Korrektur des Moderators zählt nicht.
+    if (p.role === "wolfCub" && res.source !== "correction")
+      s.revenge = [...(s.revenge ?? []), { cub: id, night: s.round + 1 }];
     // Der Engel gewinnt nur am ersten Tag oder in der ersten Nacht.
     if (teamOf(s, p) === "angel" && res.source !== "correction")
       res.angelWinner = id;
@@ -356,7 +416,10 @@ export function applyDeaths(
   if (knight) {
     const ring = pack(s).sort((a, b) => a.seat - b.seat);
     s.rustTarget =
-      (ring.find((p) => p.seat > knight.seat) ?? ring[0])?.id ?? null;
+      (houseRules(s.config).knight === "random"
+        ? ring[s.luck % (ring.length || 1)]
+        : (ring.find((p) => p.seat > knight.seat) ?? ring[0])
+      )?.id ?? null;
   }
   res.hunters = s.players
     .filter(

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ROLES } from "../game/types";
-import { specials, isWolfRole } from "../game/setup";
-import type { GameState } from "../game/types";
+import { houseRules, specials, isWolfRole } from "../game/setup";
+import type { GameCore, GameState } from "../game/types";
 import { validateSetup } from "../game/setup";
 import { getNightSchedule, hasPower } from "../game/rules";
 export const STORAGE_KEY = "nachtrat.game.v1";
@@ -30,6 +30,14 @@ const config = z.object({
   wolfCount: z.number().int(),
   specialRoles: z.array(special),
   omitOneSpecial: z.boolean(),
+  omitCount: z.number().optional(),
+  lockedRoles: z.array(special).optional(),
+  thiefMode: z.enum(["steal", "reserve"]).optional(),
+  piperMode: z.enum(["silent", "classic"]).optional(),
+  wolfCubCount: z.number().int().optional(),
+  knightMode: z.enum(["seat", "random"]).optional(),
+  openStart: z.boolean().optional(),
+  packHint: z.boolean().optional(),
   seerMode: z.enum(["exact", "alignment", "binary"]),
   cupidMode: z.enum(["mixed", "linked"]),
   revealRoleOnDeath: z.boolean(),
@@ -105,6 +113,8 @@ const core = z.object({
       "actor",
       "piper",
       "charmed",
+      "stolen",
+      "guest",
     ])
     .nullable(),
   nightDraft: z.object({
@@ -119,6 +129,8 @@ const core = z.object({
     whiteTarget: nullableId.default(null),
     foxTarget: nullableId.default(null),
     piperTargets: z.array(id).default([]),
+    visitTarget: nullableId.default(null),
+    bonusTarget: nullableId.default(null),
   }),
   potions: z.object({ heal: z.boolean(), poison: z.boolean() }),
   guardPreviousTarget: nullableId,
@@ -168,6 +180,16 @@ const core = z.object({
   judgeUsed: z.boolean().default(false),
   dayVotes: z.number().int().nonnegative().default(0),
   angelActive: z.boolean().default(false),
+  omittedRoles: z.array(special).optional(),
+  prelude: z.boolean().default(false),
+  theft: z.object({ thief: id, target: id, role }).nullable().default(null),
+  lastHost: nullableId.default(null),
+  revenge: z
+    .array(z.object({ cub: id, night: z.number().int().positive() }))
+    .max(2)
+    .default([]),
+  hintRole: special.nullable().default(null),
+  luck: z.number().int().nonnegative().default(0),
   news: z
     .object({
       round: z.number().int().nonnegative(),
@@ -204,8 +226,35 @@ const core = z.object({
     .nullable(),
 });
 const schema = core.extend({ undoHistory: z.array(core).max(160) });
+/**
+ * Ältere Partien behalten ihre Regeln: Dieb mit Reserve, klassischer
+ * Flötenspieler und genau die Karten, die schon verteilt sind.
+ */
+function migrate(state: z.infer<typeof core>): GameCore {
+  const c = state.config;
+  return {
+    ...state,
+    omittedRoles:
+      state.omittedRoles ?? (state.omittedRole ? [state.omittedRole] : []),
+    config: {
+      ...c,
+      omitCount: c.omitCount ?? (c.omitOneSpecial ? 1 : 0),
+      lockedRoles: c.lockedRoles ?? [],
+      thiefMode: c.thiefMode ?? "reserve",
+      piperMode: c.piperMode ?? "classic",
+      wolfCubCount: c.wolfCubCount ?? 1,
+      knightMode: c.knightMode ?? "seat",
+      openStart: c.openStart ?? false,
+      packHint: c.packHint ?? false,
+    },
+  };
+}
 export function parseGame(raw: string): GameState {
-  const s = schema.parse(JSON.parse(raw));
+  const parsed = schema.parse(JSON.parse(raw));
+  const s: GameState = {
+    ...migrate(parsed),
+    undoHistory: parsed.undoHistory.map(migrate),
+  };
   for (const state of [s, ...s.undoHistory]) {
     if (validateSetup(state.config).errors.length)
       throw Error("Ungültige Spielkonfiguration.");
@@ -224,10 +273,16 @@ export function parseGame(raw: string): GameState {
     const special = state.players
       .filter((p) => !["werewolf", "villager"].includes(p.role))
       .map((p) => p.role);
-    // Nur die Schwestern kommen zweimal vor.
+    // Nur Schwestern und Wolfsjunge kommen zweimal vor.
     if (
       special.some(
-        (r) => special.filter((x) => x === r).length > (r === "sister" ? 2 : 1),
+        (r) =>
+          special.filter((x) => x === r).length >
+          (r === "sister"
+            ? 2
+            : r === "wolfCub"
+              ? houseRules(state.config).cubs
+              : 1),
       )
     )
       throw Error("Doppelte Spezialrolle.");
@@ -264,6 +319,12 @@ export function parseGame(raw: string): GameState {
       state.ravenMark,
       state.wildModel,
       state.rustTarget,
+      state.lastHost,
+      state.theft?.thief ?? null,
+      state.theft?.target ?? null,
+      ...state.revenge.map((r) => r.cub),
+      state.nightDraft.visitTarget,
+      state.nightDraft.bonusTarget,
       ...state.charmed,
       ...state.nightDraft.piperTargets,
       state.nightDraft.bigWolfTarget,

@@ -26,6 +26,8 @@ export const ROLES = [
   "judge",
   "girl",
   "angel",
+  "wolfCub",
+  "guest",
 ] as const;
 /** Rollen, die als Wolf ausgeteilt werden und in der Wolfszahl enthalten sind. */
 export const WOLF_ROLES = [
@@ -33,6 +35,7 @@ export const WOLF_ROLES = [
   "urwolf",
   "bigBadWolf",
   "whiteWolf",
+  "wolfCub",
 ] as const;
 export type Role = (typeof ROLES)[number];
 export type SpecialRole = Exclude<Role, "werewolf" | "villager">;
@@ -60,6 +63,7 @@ export type Phase =
   | "gameOver";
 export type NightStep =
   | "thief"
+  | "stolen"
   | "cupid"
   | "lovers"
   | "wildChild"
@@ -70,6 +74,7 @@ export type NightStep =
   | "fox"
   | "actor"
   | "bodyguard"
+  | "guest"
   | "werewolf"
   | "urwolf"
   | "bigBadWolf"
@@ -83,7 +88,26 @@ export interface Config {
   moderator: string;
   wolfCount: number;
   specialRoles: SpecialRole[];
+  /** Format der Online-Version: genau eine Spezialrolle fällt weg. */
   omitOneSpecial: boolean;
+  // Hausregeln der Laptop-Version. Fehlt eine, gilt die bisherige Regel: So
+  // behalten die Online-Version und ältere Partien ihr Verhalten.
+  /** So viele nicht festgesteckte Gruppen fallen geheim weg. */
+  omitCount?: number;
+  /** Immer dabei: Diese Gruppen fallen nie weg. */
+  lockedRoles?: SpecialRole[];
+  /** "steal": Der Dieb stiehlt eine Rolle. "reserve": zwei Karten zur Wahl. */
+  thiefMode?: "steal" | "reserve";
+  /** "silent": ein Ziel, niemand erfährt es. "classic": zwei Ziele mit Aufruf. */
+  piperMode?: "silent" | "classic";
+  /** Ein oder zwei Wolfsjunge, wenn die Rolle gewählt ist. */
+  wolfCubCount?: number;
+  /** "seat": nächster Wolf im Uhrzeigersinn. "random": ein ausgeloster Wolf. */
+  knightMode?: "seat" | "random";
+  /** Vor dem Austeilen einmal zeigen, welche Karten im Spiel sind. */
+  openStart?: boolean;
+  /** Das Rudel erfährt in Nacht 1 eine fehlende Dorfrolle. */
+  packHint?: boolean;
   /** Genaue Rolle, gut oder böse, oder nur Werwolf ja/nein. */
   seerMode: "exact" | "alignment" | "binary";
   cupidMode: "mixed" | "linked";
@@ -121,6 +145,10 @@ export interface NightDraft {
   foxTarget: string | null;
   /** In dieser Nacht vom Flötenspieler verzaubert. */
   piperTargets: string[];
+  /** Haus, in dem der Nachtgast schläft. */
+  visitTarget: string | null;
+  /** Zweites Haus, wenn das Rudel ein Wolfsjunges rächt. */
+  bonusTarget: string | null;
 }
 export interface VoteState {
   kind: "mayor" | "day";
@@ -211,6 +239,19 @@ export interface GameCore {
   dayVotes: number;
   /** Bis zum Ende der ersten Nacht spielt der Engel für sich allein. */
   angelActive: boolean;
+  /** Alle geheim ausgelassenen Gruppen. */
+  omittedRoles: SpecialRole[];
+  /** Der Diebstahl kommt mit dem Engel noch vor dem ersten Tag. */
+  prelude: boolean;
+  theft: { thief: string; target: string; role: Role } | null;
+  /** Letzter Gastgeber: Dort darf der Nachtgast nicht gleich wieder hin. */
+  lastHost: string | null;
+  /** Je gestorbenem Wolfsjungen ein zweiter Biss, frühestens in dieser Nacht. */
+  revenge: { cub: string; night: number }[];
+  /** Fehlende Dorfrolle, die das Rudel als Bluff erfährt. */
+  hintRole: SpecialRole | null;
+  /** Einmal gezogene Zufallszahl, damit „Zurück“ nichts neu auslost. */
+  luck: number;
   /** Ergebnis der zuletzt abgeschlossenen Todesauflösung, öffentlich. */
   news: {
     round: number;

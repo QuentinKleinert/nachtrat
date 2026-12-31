@@ -498,10 +498,14 @@ describe("Siegprioritäten S01–S12", () => {
 });
 describe("Stabilität und Speicherung", () => {
   it("T01 – Reload nach Auslosung und Ressourcenwahl und offenem Jäger", () => {
-    const d = createGame(cfg(), seededRandom(70));
+    // Beim Laden kommen nur die ausgeschriebenen Hausregeln dazu.
+    const { config: rules } = parseGame(
+      JSON.stringify(createGame(cfg(), seededRandom(70))),
+    );
+    const d = createGame(rules, seededRandom(70));
     expect(parseGame(JSON.stringify(d))).toEqual(d);
     let s = fixture(["werewolf", "werewolf", "hunter", "witch"]);
-    s.config = cfg();
+    s.config = parseGame(JSON.stringify({ ...s, config: cfg() })).config;
     s.phase = "night";
     s.nightStep = "witch";
     s.nightDraft.wolfTarget = "2";

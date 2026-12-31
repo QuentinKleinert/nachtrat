@@ -1,10 +1,12 @@
 import { useDraft } from "./Drafts";
 import { getLegalTargets } from "../laptop/game";
-import { thiefCard } from "../laptop/cards";
+import { newCard, thiefCard } from "../laptop/cards";
+import { houseRules, thiefSteals } from "../game/setup";
 import { Eye } from "lucide-react";
 import type { Action, GameState, Role } from "../game/types";
 import {
   foxInformation,
+  hasBonusBite,
   pairTeam,
   seerInformation,
   uncharmed,
@@ -17,7 +19,7 @@ import {
   nightGuide,
   sleepCall,
   verb,
-  wakeCalls,
+  wakeCall,
 } from "../laptop/moderation";
 import { ReadAloud, PrivateLabel } from "./Cues";
 import { Eyebrow, RoleIcon } from "./common";
@@ -29,6 +31,8 @@ import {
   togglePair,
 } from "./Pick";
 import type { ShowPrivate } from "./ModeratorScreen";
+import type { PrivateMessage } from "./PrivateScreen";
+import { Recipients } from "./Recipients";
 export function NightStepPanel({
   s,
   send,
@@ -41,6 +45,11 @@ export function NightStepPanel({
   const step = s.nightStep!;
   const { item, actors, reason, number, total, previous } = nightGuide(s);
   const signal = needsSignal(step);
+  const steals = step === "thief" && thiefSteals(s.config);
+  const silent = step === "piper" && houseRules(s.config).piper === "silent";
+  /** Das Rudel rächt ein Wolfsjunges und darf zwei Häuser angreifen. */
+  const bonus = step === "werewolf" && hasBonusBite(s);
+  const wake = wakeCall(s.config, step);
   const options =
     step === "seer" ||
     step === "bodyguard" ||
@@ -49,9 +58,12 @@ export function NightStepPanel({
     step === "fox" ||
     step === "bigBadWolf" ||
     step === "whiteWolf" ||
-    step === "wildChild"
+    step === "wildChild" ||
+    step === "guest"
       ? getLegalTargets(s, step)
-      : null;
+      : steals || silent
+        ? getLegalTargets(s, step as "thief" | "piper", item.actorId!)
+        : null;
   const [chosen, setTarget] = useDraft(
     "target",
     options?.length === 0 ? "none" : "",
@@ -79,7 +91,9 @@ export function NightStepPanel({
   const still = (id: string) =>
     !allowed || id === "none" || allowed.some((p) => p.id === id) ? id : "";
   const target = still(chosen);
-  const second = still(other);
+  const second =
+    bonus && (target === "none" || other === target) ? "" : still(other);
+  const [informed, setInformed] = useDraft("informed", []);
   const witch = witchInformation(s);
   const heal = healing && !!witch.wolfTarget;
   const poison =
@@ -103,20 +117,26 @@ export function NightStepPanel({
     step === "urwolf" ||
     step === "judge" ||
     step === "charmed" ||
+    (step === "stolen" &&
+      [s.theft?.thief, s.theft?.target].every((id) =>
+        informed.includes(id ?? ""),
+      )) ||
     (step === "wolfHound" && !!target) ||
     (step === "actor" && !!card && (!aimed || !!target)) ||
-    (step === "piper" && (charms === 1 ? !!target : !!target && !!second)) ||
+    (step === "piper" &&
+      !silent &&
+      (charms === 1 ? !!target : !!target && !!second)) ||
     step === "witch" ||
-    (step === "thief" && !!target) ||
+    (step === "thief" && !steals && !!target) ||
     (step === "cupid" && !!target && !!second && target !== second) ||
-    (options !== null && !!target);
+    (options !== null && !!target && (!bonus || target === "none" || !!second));
   const perform = () => {
     const action: Action = {
       type: "NIGHT_ACTION",
       step,
       target: target === "none" ? null : target || null,
-      secondTarget: second || null,
-      reserveIndex: target === "none" ? null : Number(target),
+      secondTarget: second === "none" ? null : second || null,
+      reserveIndex: steals || target === "none" ? null : Number(target),
       heal,
       poisonTarget: poison === "none" ? null : poison || null,
       infect,
@@ -124,6 +144,17 @@ export function NightStepPanel({
       card: card && card !== "none" ? (card as Role) : null,
     };
     if (step === "wolfHound") action.target = null;
+    if (steals && !item.phantom) {
+      // Der Dieb ist noch wach und sieht seine neue Karte sofort.
+      const thief = item.actorId!;
+      const role = s.players.find((p) => p.id === target)!.role;
+      if (send(action))
+        showPrivate({
+          ...thiefMessage(s, role),
+          onDismiss: () => setInformed([thief]),
+        });
+      return;
+    }
     const asActor = step === "actor";
     if (
       (step === "seer" || (asActor && card === "seer")) &&
@@ -177,11 +208,22 @@ export function NightStepPanel({
   function summary() {
     if (item.phantom) return "";
     if (options?.length === 0)
-      return "Kein gültiges Ziel übrig. Diese Nacht aussetzen.";
+      return step === "guest"
+        ? "Kein Haus übrig. Der Nachtgast bleibt zu Hause."
+        : "Kein gültiges Ziel übrig. Diese Nacht aussetzen.";
     switch (step) {
       case "cupid":
         return `${pName(target)} und ${pName(second)} werden verbunden.`;
+      case "guest":
+        return `Der Nachtgast schläft heute bei ${pName(target)}.`;
+      case "werewolf":
+        return target === "none"
+          ? "Kein Angriff."
+          : !bonus
+            ? `Ziel: ${pName(target)}.`
+            : `Erstes Opfer: ${pName(target)}. Zweites Opfer: ${second === "none" ? "keins" : pName(second)}.`;
       case "thief":
+        if (steals) return `Der Dieb bestiehlt ${pName(target)}.`;
         return target === "none"
           ? "Der Dieb bleibt Dieb."
           : `Der Dieb übernimmt ${roleInfo[s.reserveCards[Number(target)]].name}.`;
@@ -199,6 +241,7 @@ export function NightStepPanel({
             : pName(poison);
         return `Heiltrank: ${cure}. Gifttrank: ${poisoning}.`;
       }
+      case "stolen":
       case "lovers":
       case "charmed":
       case "judge":
@@ -252,7 +295,8 @@ export function NightStepPanel({
   return (
     <>
       <Eyebrow>
-        Nacht {s.round} · {number} / {total}
+        {s.prelude ? "Vor dem ersten Tag" : `Nacht ${s.round}`} · {number} /{" "}
+        {total}
       </Eyebrow>
       <div className="phase-heading">
         <span className="phase-icon">
@@ -264,7 +308,9 @@ export function NightStepPanel({
                   ? "sister"
                   : step === "charmed"
                     ? "piper"
-                    : step
+                    : step === "stolen"
+                      ? "thief"
+                      : step
             }
             size={29}
           />
@@ -290,12 +336,12 @@ export function NightStepPanel({
               people
             )}
           </section>
-          <ReadAloud label="Danach vorlesen">{wakeCalls[step]}</ReadAloud>
+          <ReadAloud label="Danach vorlesen">{wake}</ReadAloud>
         </>
       ) : (
         <ReadAloud>
           {sleep}
-          {wakeCalls[step]}
+          {wake}
         </ReadAloud>
       )}
       <section className="action-panel night-task">
@@ -316,6 +362,20 @@ export function NightStepPanel({
                 players={options}
                 value={target}
                 onChange={setTarget}
+                label={
+                  steals
+                    ? "Wen bestiehlt der Dieb?"
+                    : step === "guest"
+                      ? "Bei wem schläft der Nachtgast?"
+                      : silent
+                        ? "Eine Person verzaubern"
+                        : bonus
+                          ? "Erstes Opfer"
+                          : undefined
+                }
+                allowNone={
+                  !options.length || !(steals || silent || step === "guest")
+                }
                 noneLabel={
                   step === "werewolf"
                     ? "Keine Einigung – kein Angriff"
@@ -328,6 +388,66 @@ export function NightStepPanel({
                           : "Diese Nacht aussetzen"
                 }
               />
+            )}
+            {bonus && target && target !== "none" && (
+              <TargetPicker
+                label="Zweites Opfer"
+                players={options!.filter((p) => p.id !== target)}
+                value={second}
+                onChange={setSecond}
+                noneLabel="Kein zweiter Angriff"
+              />
+            )}
+            {bonus && (
+              <p className="small muted">
+                Ein Wolfsjunges ist gestorben. Zeig den Wölfen zwei Finger:
+                Heute dürfen sie zwei Häuser angreifen.
+              </p>
+            )}
+            {step === "werewolf" && !bonus && houseRules(s.config).cubs > 0 && (
+              <p className="small muted">
+                Zeig den Wölfen einen Finger: Heute gibt es einen Angriff.
+              </p>
+            )}
+            {step === "werewolf" &&
+              s.round === 1 &&
+              houseRules(s.config).packHint && (
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    showPrivate({
+                      title: "Für das Rudel",
+                      ...(s.hintRole
+                        ? {
+                            lead: "Diese Rolle fehlt heute",
+                            big: roleInfo[s.hintRole].name,
+                            icon: s.hintRole,
+                            text: "Niemand hat diese Karte. Ihr könnt sie gefahrlos behaupten.",
+                          }
+                        : {
+                            lead: "Heute gibt es",
+                            big: "Keinen Hinweis",
+                            text: "Es fehlt keine passende Dorfrolle.",
+                          }),
+                    })
+                  }
+                >
+                  <Eye size={17} />
+                  Dem Rudel die fehlende Rolle zeigen
+                </button>
+              )}
+            {step === "guest" && s.lastHost && (
+              <p className="small muted">
+                {pName(s.lastHost)} war letzte Nacht dran und geht heute nicht.
+              </p>
+            )}
+            {silent && s.charmed.length > 0 && (
+              <p className="small muted">
+                Schon verzaubert: {names(s.charmed)}. Niemand erfährt davon.
+              </p>
+            )}
+            {step === "stolen" && (
+              <Recipients showPrivate={showPrivate} notices={theftNotices(s)} />
             )}
             {step === "werewolf" && loveHint(s) && (
               <p className="small muted">{loveHint(s)}</p>
@@ -356,7 +476,7 @@ export function NightStepPanel({
                 sofort noch einmal abgestimmt.
               </p>
             )}
-            {step === "piper" && (
+            {step === "piper" && !silent && (
               <>
                 <PickButtons
                   label={
@@ -531,7 +651,7 @@ export function NightStepPanel({
                 }}
               />
             )}
-            {step === "thief" && (
+            {step === "thief" && !steals && (
               <>
                 <button
                   className="secondary"
@@ -649,26 +769,75 @@ export function NightStepPanel({
           <p className="step-summary" aria-live="polite">
             {ready
               ? summary()
-              : step === "cupid" || (step === "piper" && charms === 2)
+              : step === "cupid" ||
+                  (step === "piper" && !silent && charms === 2)
                 ? target
                   ? `${pName(target)} gewählt. Noch einen Namen antippen.`
                   : "Tippe zwei Namen an."
                 : step === "wolfHound"
                   ? "Tippe die gewählte Seite an."
-                  : (step === "actor" && !card) || step === "thief"
-                    ? "Tippe eine Karte an."
-                    : "Tippe einen Namen an."}
+                  : step === "stolen"
+                    ? "Informiere erst beide Personen."
+                    : bonus && target
+                      ? "Tippe das zweite Opfer an."
+                      : (step === "actor" && !card) ||
+                          (step === "thief" && !steals)
+                        ? "Tippe eine Karte an."
+                        : "Tippe einen Namen an."}
           </p>
           <ConfirmButton disabled={!ready} onClick={perform}>
             {shows
               ? "Ergebnis zeigen"
-              : item.phantom ||
-                  ["lovers", "sisters", "judge", "charmed"].includes(step)
-                ? "Weiter"
-                : "Bestätigen"}
+              : steals && !item.phantom
+                ? "Neue Karte zeigen"
+                : item.phantom ||
+                    [
+                      "stolen",
+                      "lovers",
+                      "sisters",
+                      "judge",
+                      "charmed",
+                    ].includes(step)
+                  ? "Weiter"
+                  : "Bestätigen"}
           </ConfirmButton>
         </div>
       </section>
     </>
   );
+}
+function thiefMessage(s: GameState, role: Role): PrivateMessage {
+  return {
+    title: "Für den Dieb",
+    lead: "Deine neue Rolle",
+    cards: [newCard(role, s.config, s.actorCards)],
+  };
+}
+/** Beide erfahren nur ihre eigene neue Karte, nicht wer beteiligt war. */
+function theftNotices(s: GameState) {
+  if (!s.theft) return [];
+  const { thief, target, role } = s.theft;
+  const person = (id: string) => s.players.find((p) => p.id === id)!;
+  return [
+    {
+      person: person(thief),
+      text: `${person(thief).name} ist jetzt ${roleInfo[role].name}.`,
+      button: `Neue Karte für ${person(thief).name}`,
+      icon: <Eye size={16} />,
+      message: thiefMessage(s, role),
+    },
+    {
+      person: person(target),
+      text: `${person(target).name} wird Dorfbewohner. Jetzt antippen und die Karte zeigen.`,
+      button: `Neue Karte für ${person(target).name}`,
+      icon: <Eye size={16} />,
+      message: {
+        title: "Für dich",
+        lead: "Du bist jetzt",
+        big: "Dorfbewohner",
+        icon: "villager" as const,
+        text: newCard("villager", s.config, []).goal,
+      },
+    },
+  ];
 }

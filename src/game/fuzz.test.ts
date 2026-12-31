@@ -1,9 +1,24 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Action, Config, GameState } from "./types";
-import { defaultConfig, seededRandom, specials, validateSetup } from "./setup";
+import {
+  defaultConfig,
+  houseRules,
+  isWolfRole,
+  seededRandom,
+  specials,
+  thiefSteals,
+  validateSetup,
+} from "./setup";
 import { canJudge, createGame } from "./reducer";
-import { alive, getNightSchedule, isWolf, teamOf, voters } from "./rules";
+import {
+  alive,
+  getNightSchedule,
+  hasBonusBite,
+  isWolf,
+  teamOf,
+  voters,
+} from "./rules";
 import {
   applyAction,
   getLegalTargets,
@@ -38,6 +53,22 @@ function randomConfig(rng: Rng): Config {
       cupidSelf: rng(2) === 0,
       discussionSeconds: rng(2) ? 0 : 240,
     };
+    // Jede fünfte Partie spielt mit den Regeln älterer Stände und der
+    // Online-Version, alle anderen mit den neuen Hausregeln.
+    if (rng(5)) {
+      const locked = c.specialRoles.filter(() => rng(5) === 0);
+      Object.assign(c, {
+        omitOneSpecial: false,
+        omitCount: rng(Math.min(6, c.specialRoles.length - locked.length + 1)),
+        lockedRoles: locked,
+        thiefMode: rng(3) ? "steal" : "reserve",
+        piperMode: rng(3) ? "silent" : "classic",
+        wolfCubCount: 1 + rng(2),
+        knightMode: rng(2) ? "seat" : "random",
+        openStart: rng(2) === 0,
+        packHint: rng(2) === 0,
+      } satisfies Partial<Config>);
+    }
     if (!validateSetup(c).errors.length) return c;
   }
 }
@@ -63,7 +94,8 @@ function nextAction(s: GameState, rng: Rng): Action {
         step === "lovers" ||
         step === "sisters" ||
         step === "judge" ||
-        step === "charmed"
+        step === "charmed" ||
+        step === "stolen"
       )
         return { type: "NIGHT_ACTION", step };
       if (step === "wolfHound")
@@ -82,6 +114,34 @@ function nextAction(s: GameState, rng: Rng): Action {
           target: aims ? target(card, item.actorId!) : null,
         };
       }
+      if (step === "guest")
+        return {
+          type: "NIGHT_ACTION",
+          step,
+          target: pick(rng, getLegalTargets(s, "guest"))?.id ?? null,
+        };
+      if (step === "werewolf") {
+        const first = target("werewolf");
+        const second =
+          first && hasBonusBite(s) && rng(5)
+            ? pick(
+                rng,
+                getLegalTargets(s, "werewolf").filter((p) => p.id !== first),
+              )?.id
+            : null;
+        return {
+          type: "NIGHT_ACTION",
+          step,
+          target: first,
+          secondTarget: second ?? null,
+        };
+      }
+      if (step === "piper" && houseRules(s.config).piper === "silent")
+        return {
+          type: "NIGHT_ACTION",
+          step,
+          target: pick(rng, getLegalTargets(s, "piper"))!.id,
+        };
       if (step === "piper") {
         const pool = getLegalTargets(s, "piper");
         const first = pick(rng, pool)!;
@@ -96,6 +156,12 @@ function nextAction(s: GameState, rng: Rng): Action {
             )?.id ?? null,
         };
       }
+      if (step === "thief" && thiefSteals(s.config))
+        return {
+          type: "NIGHT_ACTION",
+          step,
+          target: pick(rng, getLegalTargets(s, "thief", item.actorId!))!.id,
+        };
       if (step === "thief")
         return {
           type: "NIGHT_ACTION",
@@ -237,6 +303,69 @@ function checkStep(s: GameState) {
       "Tote stehen zur Wahl",
     );
 }
+/**
+ * Zweite, unabhängige Rechnung: Wer schläft wo, und was trifft dieses Haus?
+ * Vergleicht das Ergebnis der Nacht mit der Auflösung im Spiel.
+ */
+function expectedNight(s: GameState) {
+  const d = s.nightDraft;
+  const doomed = new Set<string>();
+  const bites = [
+    d.infect || d.heal ? null : d.wolfTarget,
+    d.bonusTarget,
+    d.bigWolfTarget,
+    d.whiteTarget,
+  ];
+  for (const p of alive(s)) {
+    const bed = p.role === "guest" && d.visitTarget ? d.visitTarget : p.id;
+    const tough =
+      (p.role === "elder" && !s.elderHit) ||
+      (p.role === "actor" && s.actorRole === "elder");
+    if (bites.includes(bed) && d.guardTarget !== p.id && !tough)
+      doomed.add(p.id);
+    if (d.poisonTarget === bed || s.rustTarget === p.id) doomed.add(p.id);
+  }
+  if (s.lovers?.some((id) => doomed.has(id)))
+    s.lovers
+      .filter((id) => s.players.find((p) => p.id === id)!.alive)
+      .forEach((id) => doomed.add(id));
+  return [...doomed].sort().join();
+}
+/** Was zwischen zwei Schritten nie passieren darf. */
+function checkMove(old: GameState, a: Action, s: GameState) {
+  for (const p of old.players) {
+    const now = s.players.find((x) => x.id === p.id)!;
+    must(p.alive || !now.alive, "Tote stehen wieder auf");
+    if (!p.alive && p.deathRecord!.phaseId !== now.deathRecord!.phaseId)
+      must(false, "zweimal gestorben");
+    must(p.initialRole === now.initialRole, "ausgeteilte Karte geändert");
+  }
+  const wolves = (x: GameState) =>
+    x.players.filter((p) => isWolfRole(p.role)).length;
+  must(wolves(old) === wolves(s), "Wolfskarten verändert");
+  for (const potion of ["heal", "poison"] as const)
+    must(old.potions[potion] || !s.potions[potion], "Trank wieder voll");
+  must(!old.theft || old.theft.target === s.theft?.target, "zweiter Diebstahl");
+  must(!old.infectUsed || s.infectUsed, "Infektion wieder frei");
+  must(
+    s.nightDraft.visitTarget === null ||
+      s.nightDraft.visitTarget !== s.lastHost ||
+      s.phase !== "night",
+    "zweimal dasselbe Haus",
+  );
+  must(
+    new Set(s.revenge.map((r) => r.cub)).size === s.revenge.length &&
+      s.revenge.every((r) => !s.players.find((p) => p.id === r.cub)!.alive),
+    "Rache ohne totes Wolfsjunges",
+  );
+  if (a.type === "CONFIRM_NIGHT") {
+    must(
+      [...s.resolution!.deaths].sort().join() === expectedNight(old),
+      `Nacht falsch ausgewertet, erwartet ${expectedNight(old)}`,
+    );
+    must(old.revenge.length - s.revenge.length <= 1, "zwei Racheangriffe");
+  }
+}
 /** Der Sieg muss zu den Überlebenden passen. */
 function checkResult(s: GameState) {
   const living = alive(s);
@@ -377,10 +506,13 @@ describe("Zufällige vollständige Partien", () => {
       let s = createGame(randomConfig(rng), rng);
       const log: string[] = [];
       let steps = 0;
+      let bonus = false;
+      let guestHit = false;
       try {
         while (s.phase !== "gameOver") {
           if (++steps > 1500) throw Error("Die Partie findet kein Ende.");
           const a = nextAction(s, rng);
+          const old = s;
           log.push(`${s.phase}/${s.nightStep}: ${JSON.stringify(a)}`);
           s = reduceCommand(s, {
             ...a,
@@ -392,6 +524,16 @@ describe("Zufällige vollständige Partien", () => {
           parseGame(JSON.stringify(s));
           toPublicView(s);
           checkStep(s);
+          checkMove(old, a, s);
+          if (a.type === "CONFIRM_NIGHT") {
+            bonus ||= !!old.nightDraft.bonusTarget;
+            guestHit ||=
+              !!old.nightDraft.visitTarget &&
+              s.resolution!.deaths.includes(old.nightDraft.visitTarget) &&
+              s.resolution!.deaths.some(
+                (id) => s.players.find((p) => p.id === id)!.role === "guest",
+              );
+          }
         }
         checkResult(s);
       } catch (e) {
@@ -413,7 +555,16 @@ describe("Zufällige vollständige Partien", () => {
       count("Ältester getroffen", s.elderHit);
       count("Fuchs ohne Spürnase", !s.foxPower);
       count("Jäger geschossen", s.hunterUsed.length > 0);
-      count("Dieb getauscht", !!s.thiefChoice);
+      count("Dieb getauscht", !!s.thiefChoice && !s.theft);
+      count("Dieb bestiehlt", !!s.theft);
+      count(
+        "Diebstahl vor dem Engel-Tag",
+        !!s.theft && s.config.specialRoles.includes("angel"),
+      );
+      count("mehrere ausgelassen", s.omittedRoles.length > 1);
+      count("Bluff-Hinweis", !!s.hintRole);
+      count("Racheangriff", bonus);
+      count("Nachtgast getroffen", guestHit);
       count(
         "Sündenbock",
         s.eventLog.some((e) => e.text.includes("Sündenbock")),
@@ -462,6 +613,12 @@ describe("Zufällige vollständige Partien", () => {
         "Richter",
         "Gaukler spielt",
         "Verzaubert",
+        "Dieb bestiehlt",
+        "Diebstahl vor dem Engel-Tag",
+        "mehrere ausgelassen",
+        "Bluff-Hinweis",
+        "Racheangriff",
+        "Nachtgast getroffen",
       ].sort(),
     );
     if (process.env.FUZZ_OUT)

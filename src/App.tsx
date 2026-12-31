@@ -38,6 +38,8 @@ import { PublicScreen } from "./ui/PublicScreen";
 import { PrivateScreen } from "./ui/PrivateScreen";
 import { keepScreenOn } from "./ui/screen";
 import { roleCard } from "./laptop/cards";
+import { houseRules } from "./game/setup";
+import { StartList } from "./ui/StartList";
 
 function TableView({
   game,
@@ -76,6 +78,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(loaded.error);
   const [rawError, setRawError] = useState(loaded.error ? loaded.raw : null);
   const [unlocked, setUnlocked] = useState(false);
+  /** Partie, deren offene Startliste schon gezeigt wurde. */
+  const [listed, setListed] = useState("");
   const [publicMode, setPublicMode] = useState(false);
   const [pin, setPin] = useState("");
   const [privateCard, setPrivateCard] = useState<
@@ -317,7 +321,20 @@ export default function App() {
       />
     );
   else if (screen === "game" && game) {
-    if (game.phase === "deal" && ownsLock)
+    if (
+      game.phase === "deal" &&
+      ownsLock &&
+      houseRules(game.config).openStart &&
+      game.dealIndex === 0 &&
+      listed !== game.gameId
+    )
+      content = (
+        <StartList
+          players={game.players}
+          onDone={() => setListed(game.gameId)}
+        />
+      );
+    else if (game.phase === "deal" && ownsLock)
       content = (
         <RoleReveal
           key={game.dealIndex}

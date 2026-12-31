@@ -6,7 +6,9 @@ import type {
   Result,
 } from "../game/types";
 import { reduceCommand as reduceShared } from "../game/reducer";
-import { deathGroups, wakeCalls } from "./moderation";
+import { houseRules } from "../game/setup";
+import { startList } from "./announce";
+import { deathGroups, wakeCall } from "./moderation";
 import {
   alive,
   evaluateVictory,
@@ -22,7 +24,10 @@ export function getLegalTargets(...args: Parameters<typeof sharedTargets>) {
   const [s, action] = args;
   const targets = sharedTargets(...args);
   if (action === "bigBadWolf")
-    return targets.filter((p) => p.id !== s.nightDraft.wolfTarget);
+    return targets.filter(
+      (p) =>
+        p.id !== s.nightDraft.wolfTarget && p.id !== s.nightDraft.bonusTarget,
+    );
   if (action === "whiteWolf") {
     const white = alive(s).find((p) => p.role === "whiteWolf");
     if (white && s.lovers?.includes(white.id))
@@ -159,7 +164,12 @@ export function toPublicView(s: GameState) {
       ? view.deaths.filter((_, i) => fresh.includes(s.resolution!.deaths[i]))
       : view.deaths,
     nightCall:
-      s.phase === "night" && s.nightStep ? wakeCalls[s.nightStep] : null,
+      s.phase === "night" && s.nightStep
+        ? wakeCall(s.config, s.nightStep)
+        : null,
+    prelude: s.prelude,
+    // Eingefroren: Diebstahl, Tod und Seitenwechsel ändern daran nichts.
+    startList: houseRules(s.config).openStart ? startList(s.players) : null,
     vote:
       voting && s.vote
         ? {

@@ -7,7 +7,14 @@ import type {
   VoteState,
   NightDraft,
 } from "./types";
-import { createDeal, cryptoRandom, startsWithDay } from "./setup";
+import {
+  createDeal,
+  cryptoRandom,
+  houseRules,
+  startsWithDay,
+  thiefSteals,
+} from "./setup";
+import { roleInfo } from "../content/roles";
 import {
   alive,
   actor,
@@ -23,6 +30,7 @@ import {
   bearGrowl,
   voters,
   foxInformation,
+  hasBonusBite,
 } from "./rules";
 export const emptyNight = (): NightDraft => ({
   wolfTarget: null,
@@ -36,6 +44,8 @@ export const emptyNight = (): NightDraft => ({
   whiteTarget: null,
   foxTarget: null,
   piperTargets: [],
+  visitTarget: null,
+  bonusTarget: null,
 });
 export function createGame(
   config: Config,
@@ -93,6 +103,13 @@ export function createGame(
     judgeUsed: false,
     dayVotes: 0,
     angelActive: true,
+    omittedRoles: deal.omittedRoles,
+    prelude: false,
+    theft: null,
+    lastHost: null,
+    revenge: [],
+    hintRole: deal.hintRole,
+    luck: deal.luck,
     news: null,
     eventLog: [{ text: "Die Karten wurden verdeckt gemischt.", round: 0 }],
     processedActionIds: [],
@@ -133,6 +150,12 @@ function beginVote(
   };
   s.phase = kind === "mayor" ? "mayorElection" : "dayVote";
   if (kind === "day") s.dayVotes++;
+}
+/** Nach Karten und Diebstahl: Bürgermeisterwahl, dann erster Tag oder Nacht 1. */
+function openGame(s: GameCore) {
+  const first = startsWithDay(s.config) ? "dayDiscussion" : "nightIntro";
+  if (s.config.mayorEnabled) beginVote(s, "mayor", first);
+  else s.phase = first;
 }
 /** Der Richter ruft nach einer Abstimmung sofort eine zweite aus, einmal pro Partie. */
 export const canJudge = (s: GameCore) =>
@@ -282,26 +305,30 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       requirePhase(s, "deal");
       s.dealIndex++;
       if (s.dealIndex === s.players.length) {
-        const first = startsWithDay(s.config) ? "dayDiscussion" : "nightIntro";
-        if (s.config.mayorEnabled) beginVote(s, "mayor", first);
-        else s.phase = first;
+        // Der Diebstahl kommt vor jedem Rollenwissen, also auch vor dem
+        // Eröffnungstag mit dem Engel.
+        s.prelude = thiefSteals(s.config) && startsWithDay(s.config);
+        if (s.prelude) s.phase = "nightIntro";
+        else openGame(s);
       }
       break;
     case "ELECT_MAYOR":
       requirePhase(s, "nightIntro", "dayDiscussion");
-      if (s.mayorId || !s.config.mayorEnabled)
+      if (s.mayorId || !s.config.mayorEnabled || s.prelude)
         throw Error("Das Amt kann jetzt nicht gewählt werden.");
       beginVote(s, "mayor", s.phase as "nightIntro" | "dayDiscussion");
       break;
     case "BEGIN_NIGHT":
       requirePhase(s, "nightIntro");
-      s.round++;
+      if (!s.prelude) s.round++;
       s.nightDraft = emptyNight();
       s.bearGrowl = null;
       s.ravenMark = null;
       s.newlyConverted = [];
       s.actorRole = null;
       s.dayVotes = 0;
+      // Ohne normalen Werwolf rächt niemand mehr ein Wolfsjunges.
+      if (!actor(s, "werewolf")) s.revenge = [];
       s.nightStep = nextNightStep(s);
       s.phase = s.nightStep ? "night" : "nightReview";
       s.lastVote = [];
@@ -316,6 +343,20 @@ export function reduceCommand(state: GameState, c: Command): GameState {
         const a = actor(s, c.step);
         switch (c.step) {
           case "thief":
+            if (thiefSteals(s.config)) {
+              legal(s, "thief", c.target, a!.id);
+              const victim = s.players.find((p) => p.id === c.target);
+              if (!victim) throw Error("Der Dieb muss eine Person bestehlen.");
+              s.theft = { thief: a!.id, target: victim.id, role: victim.role };
+              s.thiefChoice = victim.role;
+              a!.role = victim.role;
+              victim.role = "villager";
+              s.eventLog.push({
+                text: `${a!.name} hat als Dieb ${victim.name} die Rolle ${roleInfo[s.theft.role].name} gestohlen.`,
+                round: s.round,
+              });
+              break;
+            }
             if (c.reserveIndex !== null && c.reserveIndex !== undefined) {
               if (
                 ![0, 1].includes(c.reserveIndex) ||
@@ -348,7 +389,15 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             break;
           case "werewolf":
             legal(s, "werewolf", c.target);
+            legal(s, "werewolf", c.secondTarget);
+            if (c.secondTarget) {
+              if (!hasBonusBite(s))
+                throw Error("Das Rudel hat heute nur einen Angriff.");
+              if (!c.target || c.secondTarget === c.target)
+                throw Error("Der zweite Angriff braucht ein anderes Haus.");
+            }
             s.nightDraft.wolfTarget = c.target ?? null;
+            s.nightDraft.bonusTarget = c.secondTarget ?? null;
             break;
           case "raven":
             legal(s, "raven", c.target);
@@ -369,6 +418,14 @@ export function reduceCommand(state: GameState, c: Command): GameState {
           case "wolfHound":
             if (c.join) s.converted = [...s.converted, a!.id];
             break;
+          case "guest":
+            legal(s, "guest", c.target);
+            // Zu Hause bleibt der Nachtgast nur, wenn kein Haus übrig ist.
+            if (!c.target && getLegalTargets(s, "guest").length)
+              throw Error("Der Nachtgast muss jede Nacht jemanden besuchen.");
+            s.nightDraft.visitTarget = c.target ?? null;
+            break;
+          case "stolen":
           case "judge":
           case "charmed":
             break;
@@ -399,6 +456,8 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             chosen.forEach((id) => legal(s, "piper", id));
             if (new Set(chosen).size !== chosen.length)
               throw Error("Verzaubere zwei verschiedene Personen.");
+            if (houseRules(s.config).piper === "silent" && chosen.length !== 1)
+              throw Error("Der Flötenspieler verzaubert genau eine Person.");
             s.nightDraft.piperTargets = chosen;
             s.charmed = [...s.charmed, ...chosen];
             break;
@@ -410,6 +469,8 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             break;
           case "bigBadWolf":
             legal(s, "bigBadWolf", c.target);
+            if (c.target && c.target === s.nightDraft.bonusTarget)
+              throw Error("Dieses Haus greift das Rudel heute schon an.");
             s.nightDraft.bigWolfTarget = c.target ?? null;
             break;
           case "whiteWolf":
@@ -418,7 +479,12 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             break;
           case "witch":
             legal(s, "witch", c.poisonTarget);
-            if (c.heal && (!s.potions.heal || !s.nightDraft.wolfTarget))
+            if (
+              c.heal &&
+              (!s.potions.heal ||
+                !s.nightDraft.wolfTarget ||
+                s.nightDraft.infect)
+            )
               throw Error(
                 "Heilung ist ohne Trank oder Wolfsziel nicht möglich.",
               );
@@ -431,6 +497,10 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       }
       s.nightStep = nextNightStep(s, c.step);
       s.phase = s.nightStep ? "night" : "nightReview";
+      if (s.prelude && !s.nightStep) {
+        s.prelude = false;
+        openGame(s);
+      }
       break;
     }
     case "CONFIRM_NIGHT": {
@@ -438,6 +508,10 @@ export function reduceCommand(state: GameState, c: Command): GameState {
       const r = resolveNight(s.nightDraft, s);
       s.potions = r.potions;
       s.guardPreviousTarget = r.guardPreviousTarget;
+      s.lastHost = r.lastHost;
+      // Höchstens ein Racheangriff je Nacht. Verzicht und Schutz verbrauchen ihn.
+      const due = (s.revenge ?? []).findIndex((x) => x.night <= s.round);
+      if (due >= 0) s.revenge.splice(due, 1);
       s.elderHit = r.elderHit;
       s.infectUsed = r.infectUsed;
       s.rustTarget = null;

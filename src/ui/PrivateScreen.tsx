@@ -59,7 +59,7 @@ export function PrivateScreen({
           <div className="private-cards">
             {message.cards.map(({ role, text, goal }, i) => (
               <section key={i}>
-                <span>Karte {i + 1}</span>
+                {message.cards!.length > 1 && <span>Karte {i + 1}</span>}
                 <h2>{roleInfo[role].name}</h2>
                 <p>{text}</p>
                 {goal && <p className="card-goal">{goal}</p>}

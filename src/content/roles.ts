@@ -1,4 +1,5 @@
 import type { Config, Role, NightStep } from "../game/types";
+import { houseRules } from "../game/setup";
 export const roleInfo: Record<
   Role,
   {
@@ -252,6 +253,24 @@ export const roleInfo: Record<
       "Die Partie beginnt mit einer Abstimmung. Bring alle dazu, dich gleich loszuwerden.",
     goal: "Du gewinnst allein, wenn du am ersten Tag oder in der ersten Nacht stirbst. Danach gehörst du zum Dorf.",
   },
+  wolfCub: {
+    name: "Wolfsjunges",
+    team: "Wölfe · zählt als Wolf",
+    timing: "Jede Nacht · mit dem Rudel",
+    icon: "baby",
+    description:
+      "Du jagst mit dem Rudel. Stirbst du, darf das Rudel in der nächsten Nacht zweimal angreifen.",
+    goal: "Du gewinnst mit den Wölfen.",
+  },
+  guest: {
+    name: "Nachtgast",
+    team: "Dorf",
+    timing: "Jede Nacht · vor den Wölfen",
+    icon: "door",
+    description:
+      "Besuche jede Nacht ein anderes Haus. Dein eigenes steht dann leer.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
 };
 export const calls: Record<NightStep, string> = {
   thief:
@@ -290,6 +309,10 @@ export const calls: Record<NightStep, string> = {
     "Der Flötenspieler erwacht und verzaubert zwei Personen. Danach schließt er wieder die Augen.",
   charmed:
     "Wen ich antippe, der ist verzaubert. Alle Verzauberten öffnen die Augen und erkennen einander. Danach schließen sie sie wieder.",
+  stolen:
+    "Der Dieb schließt die Augen. Wen ich jetzt antippe, der öffnet kurz die Augen.",
+  guest:
+    "Der Nachtgast erwacht und sucht sich ein Haus für diese Nacht. Danach schließt er wieder die Augen.",
 };
 export const nightNames: Record<NightStep, string> = {
   thief: "Der Dieb",
@@ -311,6 +334,8 @@ export const nightNames: Record<NightStep, string> = {
   actor: "Der Gaukler",
   piper: "Der Flötenspieler",
   charmed: "Die Verzauberten",
+  stolen: "Die bestohlene Person",
+  guest: "Der Nachtgast",
 };
 
 export const seerModes: Record<Config["seerMode"], string> = {
@@ -461,6 +486,11 @@ export function roleCard(
         }`,
       );
     case "thief":
+      if (houseRules(c).thief === "steal")
+        return card(
+          "Wähle zu Beginn verdeckt eine andere Person. Du übernimmst ihre Rolle, sie wird Dorfbewohner. Triffst du einen Wolf, jagst du schon in der ersten Nacht mit dem Rudel.",
+          "Es gilt das Ziel der Rolle, die du stiehlst.",
+        );
       return card(
         "In der ersten Nacht siehst du zwei übrige Karten. Du darfst eine nehmen und bist dann diese Rolle, oder du bleibst Dieb. Ein Wolf ist nie dabei.",
         `Nimmst du eine Karte, gilt ihr Ziel. Bleibst du Dieb, spielst du für das Dorf. ${village}`,
@@ -508,11 +538,29 @@ export function roleCard(
         `Endet eine Tagesabstimmung unentschieden, stirbst du. Eine Stichwahl gibt es dann nicht${c.mayorEnabled && c.mayorVote === "tiebreak" ? ", und auch der Bürgermeister entscheidet nicht" : ""}.`,
       );
     case "piper":
+      if (houseRules(c).piper === "silent")
+        return card(
+          "Verzaubere jede Nacht heimlich eine andere lebende Person. Sie erfährt nichts davon und behält ihre Rolle.",
+          "Du gewinnst allein, sobald alle anderen Überlebenden verzaubert sind und du noch lebst.",
+        );
       return card(
         "Verzaubere jede Nacht zwei andere Personen. Danach wachen alle Verzauberten kurz auf und erkennen einander. Sie behalten ihre Rolle und wissen nicht, wer du bist.",
         "Du gewinnst allein, sobald alle anderen Überlebenden verzaubert sind und du noch lebst.",
       );
+    case "wolfCub":
+      return card(
+        `${wake} Stirbst du, darf das Rudel in der nächsten Nacht zwei verschiedene Häuser angreifen. Das geht nur, solange noch ein normaler Werwolf lebt.`,
+        pack,
+      );
+    case "guest":
+      return card(
+        `Besuche jede Nacht eine andere Person, nie zweimal hintereinander dieselbe. Dein Haus steht dann leer: Ein Angriff${has("witch") ? " oder Gift" : ""} dort trifft niemanden. Wird das Haus getroffen, in dem du schläfst, trifft es dich mit.`,
+      );
     case "knight":
+      if (houseRules(c).knight === "random")
+        return card(
+          "Töten dich nachts die Wölfe, rächt dich deine rostige Klinge: In der Nacht darauf stirbt ein ausgeloster Wolf. Bei jedem anderen Tod passiert nichts.",
+        );
       return card(
         "Töten dich nachts die Wölfe, rächt dich deine rostige Klinge: In der Nacht darauf stirbt der nächste Wolf, der im Uhrzeigersinn nach dir sitzt. Bei jedem anderen Tod passiert nichts.",
       );

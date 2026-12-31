@@ -1,23 +1,27 @@
 import { getLegalTargets } from "../../src/laptop/game";
-import { wakeCalls } from "../../src/laptop/moderation";
+import { wakeCall } from "../../src/laptop/moderation";
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { Config, GameState, Role } from "../../src/game/types";
 import { canJudge, createGame } from "../../src/game/reducer";
 import {
   defaultConfig,
+  houseRules,
   isWolfRole,
   seededRandom,
   specials,
+  thiefSteals,
   validateSetup,
 } from "../../src/game/setup";
 import {
   alive,
   getNightSchedule,
+  hasBonusBite,
   uncharmed,
   voters,
 } from "../../src/game/rules";
 import { roleInfo } from "../../src/content/roles";
+import { startList } from "../../src/laptop/announce";
 
 const NAMES = [
   "Anna",
@@ -77,7 +81,50 @@ async function hidePrivate(page: Page) {
   await expect(page.locator(".roster")).toBeVisible();
 }
 
+/** Neue Hausregeln: Diebstahl, stiller Zauber, Wolfsjunge und Nachtgast. */
+const NEW_RULES: Partial<Config> = {
+  omitCount: 0,
+  lockedRoles: [],
+  thiefMode: "steal",
+  piperMode: "silent",
+  wolfCubCount: 1,
+};
 const POOLS: Partial<Config>[] = [
+  {
+    ...NEW_RULES,
+    names: NAMES.slice(0, 10),
+    wolfCount: 3,
+    specialRoles: ["wolfCub", "guest", "thief", "witch", "bodyguard", "piper"],
+    wolfCubCount: 2,
+  },
+  {
+    ...NEW_RULES,
+    names: NAMES.slice(0, 12),
+    wolfCount: 3,
+    specialRoles: ["angel", "thief", "guest", "urwolf", "wolfCub", "actor"],
+    openStart: true,
+  },
+  {
+    ...NEW_RULES,
+    names: NAMES.slice(0, 13),
+    wolfCount: 3,
+    specialRoles: [
+      "wolfCub",
+      "guest",
+      "hunter",
+      "cupid",
+      "sister",
+      "knight",
+      "seer",
+      "elder",
+      "whiteWolf",
+      "thief",
+    ],
+    lockedRoles: ["wolfCub", "guest"],
+    omitCount: 4,
+    packHint: true,
+    knightMode: "random",
+  },
   {
     names: NAMES.slice(0, 10),
     wolfCount: 2,
@@ -170,6 +217,14 @@ POOLS.forEach((part, i) =>
     const pick = <T>(xs: T[]) => xs[rng(xs.length)];
     const start = createGame(config, rng);
     await open(page, start);
+    if (config.openStart) {
+      const list = startList(start.players);
+      await expect(page.locator(".start-list li")).toHaveCount(list.length);
+      expect(await page.locator(".start-list").innerText()).not.toMatch(
+        new RegExp(config.names.join("|")),
+      );
+      await page.getByRole("button", { name: "Karten austeilen" }).click();
+    }
     // Karten austeilen: genau zwei Klicks pro Person.
     for (const p of start.players) {
       await page
@@ -188,7 +243,11 @@ POOLS.forEach((part, i) =>
       const revision = s.revision;
       switch (s.phase) {
         case "nightIntro":
-          if (canJudge(s) && rng(2))
+          if (s.prelude)
+            await page
+              .getByRole("button", { name: "Alle Augen sind zu" })
+              .click();
+          else if (canJudge(s) && rng(2))
             await page
               .getByRole("button", { name: "Zweite Abstimmung" })
               .click();
@@ -207,13 +266,58 @@ POOLS.forEach((part, i) =>
                   ?.name ?? null);
           let result = false;
           await expect(page.locator(".read-aloud").last()).toContainText(
-            wakeCalls[step],
+            wakeCall(s.config, step),
           );
           if (item.phantom)
             await expect(page.locator(".night-main")).toContainText(
               "Scheinaufruf",
             );
-          else if (step === "cupid" || step === "piper") {
+          else if (step === "thief" && thiefSteals(s.config)) {
+            const names = getLegalTargets(s, "thief", item.actorId!);
+            await tap(page, "Wen bestiehlt der Dieb?", pick(names).name);
+            result = true;
+          } else if (step === "stolen") {
+            // Der Dieb hat seine Karte schon gesehen, fehlt noch die Person.
+            await expect(page.locator(".confirm-step")).toBeDisabled();
+            const { target: victim } = s.theft!;
+            await page
+              .getByRole("button", {
+                name: `Neue Karte für ${s.players.find((p) => p.id === victim)!.name}`,
+              })
+              .click();
+            await expect(page.locator(".private-big")).toHaveText(
+              "Dorfbewohner",
+            );
+            await hidePrivate(page);
+          } else if (step === "guest") {
+            const pool = getLegalTargets(s, "guest");
+            if (pool.length)
+              await tap(
+                page,
+                "Bei wem schläft der Nachtgast?",
+                pick(pool).name,
+              );
+          } else if (
+            step === "piper" &&
+            houseRules(s.config).piper === "silent"
+          )
+            await tap(
+              page,
+              "Eine Person verzaubern",
+              pick(getLegalTargets(s, "piper")).name,
+            );
+          else if (step === "werewolf" && hasBonusBite(s)) {
+            const pool = getLegalTargets(s, "werewolf").map((p) => p.name);
+            const first = pick(pool);
+            await tap(page, "Erstes Opfer", first);
+            await expect(page.locator(".confirm-step")).toBeDisabled();
+            const others = pool.filter((n) => n !== first);
+            await tap(
+              page,
+              "Zweites Opfer",
+              others.length && rng(5) ? pick(others) : null,
+            );
+          } else if (step === "cupid" || step === "piper") {
             const pool = getLegalTargets(s, step).map((p) => p.name);
             const label =
               step === "cupid"
@@ -300,7 +404,8 @@ POOLS.forEach((part, i) =>
           if (result) await hidePrivate(page);
           // Zwischendurch „Zurück“: Die Auswahl steht wieder da, und erneutes
           // Bestätigen ergibt genau denselben Spielstand.
-          if (rng(4) === 0) {
+          const after = (await stored(page)).phase;
+          if (rng(4) === 0 && (after === "night" || after === "nightReview")) {
             const facts = (x: GameState) => ({
               ...x,
               revision: 0,
@@ -421,11 +526,15 @@ POOLS.forEach((part, i) =>
     await page
       .getByRole("button", { name: "Sofort nochmal, alles gleich" })
       .click();
+    if (config.openStart)
+      await page.getByRole("button", { name: "Karten austeilen" }).click();
     await expect(
       page.getByRole("heading", { name: "Bitte an Anna weitergeben." }),
     ).toBeVisible();
     const next = await stored(page);
-    expect(next.config).toEqual(s.config);
+    expect(next.config).toMatchObject({ ...s.config });
+    expect(next.revenge).toEqual([]);
+    expect(next.theft).toBeNull();
     expect(next.charmed).toEqual([]);
     expect(next.judgeUsed).toBe(false);
     expect(errors).toEqual([]);

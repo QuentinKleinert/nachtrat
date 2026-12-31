@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createGame } from "../game/reducer";
-import { defaultConfig, seededRandom, specials } from "../game/setup";
+import {
+  defaultConfig,
+  isWolfRole,
+  laptopConfig,
+  seededRandom,
+  specials,
+} from "../game/setup";
 import { getNightSchedule, startResolution, teamOf } from "../game/rules";
 import type {
   Action,
@@ -195,10 +201,10 @@ describe("Laptop · Nacht und Abstimmung", () => {
     expect(thiefCard("sister", config).text).toBe(
       roleCard("sister", config).description,
     );
-    expect(timing("raven")).not.toContain("als Letztes");
+    expect(timing("raven", laptopConfig(8))).not.toContain("als Letztes");
   });
 });
-it("alle 300 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein", () => {
+it("alle 351 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein", () => {
   const first: NightStep[] = [
     "thief",
     "wolfHound",
@@ -213,6 +219,7 @@ it("alle 300 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein",
     "fox",
     "actor",
     "bodyguard",
+    "guest",
     "werewolf",
     "urwolf",
     "bigBadWolf",
@@ -229,7 +236,9 @@ it("alle 300 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein",
         ? "sister"
         : step === "charmed"
           ? "piper"
-          : step;
+          : step === "stolen"
+            ? "thief"
+            : step;
   let combos = 0;
   for (const [i, r] of specials.entries())
     for (const other of specials.slice(i + 1)) {
@@ -238,12 +247,21 @@ it("alle 300 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein",
         for (const omitOneSpecial of [true, false])
           for (const mayorEnabled of [true, false]) {
             const specialRoles = [r, other];
+            const wolfCount = Math.min(3, Math.floor((n - 1) / 2));
+            // Zum Wolfsjungen gehört ein normaler Werwolf. Neben einem weiteren
+            // Sonderwolf reichen zwei Wölfe dafür nicht.
+            if (
+              wolfCount < 3 &&
+              specialRoles.includes("wolfCub") &&
+              specialRoles.every(isWolfRole)
+            )
+              continue;
             const s = createGame(
               {
                 ...defaultConfig(n),
                 names: Array.from({ length: n }, (_, k) => "P" + k),
                 specialRoles,
-                wolfCount: 2,
+                wolfCount,
                 mayorEnabled,
                 omitOneSpecial,
               },
@@ -270,5 +288,73 @@ it("alle 300 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein",
             }
           }
     }
-  expect(combos).toBe(300);
+  expect(combos).toBe(351);
+});
+it("alle 351 Paare mit den neuen Regeln: Diebstahl zuerst, stiller Zauber vor der Jagd", () => {
+  const sequence: NightStep[] = [
+    "thief",
+    "stolen",
+    "wolfHound",
+    "cupid",
+    "lovers",
+    "wildChild",
+    "sisters",
+    "judge",
+    "seer",
+    "fox",
+    "actor",
+    "bodyguard",
+    "guest",
+    "piper",
+    "werewolf",
+    "urwolf",
+    "bigBadWolf",
+    "whiteWolf",
+    "witch",
+    "raven",
+  ];
+  const owner: Partial<Record<NightStep, SpecialRole>> = {
+    stolen: "thief",
+    lovers: "cupid",
+    sisters: "sister",
+  };
+  let combos = 0;
+  for (const [i, r] of specials.entries())
+    for (const other of specials.slice(i + 1)) {
+      combos++;
+      const pair = [r, other];
+      for (const omitCount of [0, 1, 2]) {
+        const s = createGame(
+          {
+            ...laptopConfig(9),
+            names: Array.from({ length: 9 }, (_, k) => "P" + k),
+            specialRoles: pair,
+            wolfCount: 3,
+            omitCount,
+          },
+          seededRandom(combos),
+        );
+        expect(s.omittedRoles).toHaveLength(omitCount);
+        for (const round of [1, 2]) {
+          s.round = round;
+          const plan = getNightSchedule(s);
+          expect(plan.map((x) => x.step)).toEqual(
+            sequence.filter((step, k) => {
+              if (round > 1 && k < 8) return false;
+              if (step === "werewolf") return true;
+              if (step === "whiteWolf" && round === 1) return false;
+              // Mit dem Engel war der Diebstahl schon vor dem ersten Tag.
+              if (k < 2 && pair.includes("angel")) return false;
+              return pair.includes(owner[step] ?? (step as SpecialRole));
+            }),
+          );
+          for (const x of plan)
+            if (
+              s.omittedRoles.includes(owner[x.step] ?? (x.step as SpecialRole))
+            )
+              expect(x.phantom, x.step).toBe(true);
+        }
+      }
+    }
+  expect(combos).toBe(351);
 });

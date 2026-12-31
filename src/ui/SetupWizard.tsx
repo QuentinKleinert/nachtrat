@@ -10,17 +10,23 @@ import {
   Shuffle,
   Users,
   Info,
+  Pin,
 } from "lucide-react";
-import type { Config } from "../game/types";
+import type { Config, SpecialRole } from "../game/types";
 import {
-  defaultConfig,
+  houseRules,
+  laptopConfig,
+  poolPlan,
   specials,
   startsWithDay,
   validateSetup,
 } from "../game/setup";
 import { roleCard, timing } from "../laptop/cards";
 import { roleInfo, seerModes } from "../content/roles";
+import { announcement, groupName } from "../laptop/announce";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
+import { ReadAloud } from "./Cues";
+import { SeatCircle, seatsMatter } from "./SeatCircle";
 export function SetupWizard({
   initial,
   onStart,
@@ -31,7 +37,7 @@ export function SetupWizard({
   onCancel: () => void;
 }) {
   const [c, setC] = useState<Config>(() =>
-    initial ? structuredClone(initial) : defaultConfig(),
+    initial ? structuredClone(initial) : laptopConfig(),
   );
   const [step, setStep] = useState(0);
   const [custom, setCustom] = useState(!!initial);
@@ -41,14 +47,29 @@ export function SetupWizard({
   const [bulk, setBulk] = useState(false);
   const [bulkText, setBulkText] = useState("");
   const [suggest, setSuggest] = useState(false);
+  // Der Haken am Sitzkreis gilt nur für genau diese Reihenfolge.
+  const [seated, setSeated] = useState(false);
   const patch = (p: Partial<Config>) => {
     if (step >= 2) setCustom(true);
+    if (p.names) setSeated(false);
     setC({ ...c, ...p });
+  };
+  const rules = houseRules(c);
+  const plan = poolPlan(c);
+  const askSeats = seatsMatter(c);
+  const toggle = (role: SpecialRole) => {
+    const on = c.specialRoles.includes(role);
+    patch({
+      specialRoles: on
+        ? c.specialRoles.filter((r) => r !== role)
+        : [...c.specialRoles, role],
+      lockedRoles: rules.locked.filter((r) => r !== role),
+    });
   };
   const validation = validateSetup(c);
   const count = (n: number) => {
     if (n < 5 || n > 18) return;
-    const defaults = custom ? c : defaultConfig(n);
+    const defaults = custom ? c : laptopConfig(n);
     patch({
       ...defaults,
       wolfCount: Math.min(defaults.wolfCount, Math.floor((n - 1) / 2)),
@@ -245,6 +266,15 @@ export function SetupWizard({
             ))}
           </section>
         )}
+        {step === 1 && (
+          <details className="panel seat-panel">
+            <summary>Sitzkreis ansehen und tauschen</summary>
+            <SeatCircle
+              names={c.names}
+              onChange={(names) => patch({ names })}
+            />
+          </details>
+        )}
         {step === 2 && (
           <>
             <section className="panel wolf-config">
@@ -254,8 +284,8 @@ export function SetupWizard({
                   <h2>Das Rudel</h2>
                 </div>
                 <p>
-                  Die gewählte Wolfzahl bleibt exakt erhalten. Urwolf, Großer
-                  böser Wolf und Weißer Werwolf ersetzen normale Wölfe.
+                  So viele Wölfe sind es genau. Sonderwölfe und Wolfsjunge
+                  ersetzen normale Wölfe.
                 </p>
               </div>
               <div className="counter small-counter">
@@ -281,64 +311,105 @@ export function SetupWizard({
                 </button>
               )}
             </section>
+            <section className="panel wolf-config">
+              <div>
+                <div className="inline">
+                  <Shuffle size={20} />
+                  <h2>Zufällig weglassen</h2>
+                </div>
+                <p aria-live="polite">
+                  {plan.valid
+                    ? `${plan.playing} von ${plan.groups} Rollen spielen mit.`
+                    : `Höchstens ${plan.max} Rollen können wegfallen.`}{" "}
+                  {rules.omit > 0 &&
+                    "Mit der Stecknadel bleibt eine Rolle immer dabei."}
+                </p>
+              </div>
+              <div className="counter small-counter">
+                <button
+                  aria-label="Weniger Rollen weglassen"
+                  disabled={rules.omit <= 0}
+                  onClick={() => patch({ omitCount: rules.omit - 1 })}
+                >
+                  <Minus size={18} />
+                </button>
+                <strong>{rules.omit}</strong>
+                <button
+                  aria-label="Mehr Rollen weglassen"
+                  disabled={rules.omit >= plan.max}
+                  onClick={() => patch({ omitCount: rules.omit + 1 })}
+                >
+                  <Plus size={18} />
+                </button>
+              </div>
+            </section>
             <div className="role-grid">
               {specials.map((role) => {
                 const info = roleInfo[role];
                 const selected = c.specialRoles.includes(role);
+                const pinned = rules.locked.includes(role);
                 return (
-                  <button
+                  <div
                     key={role}
                     className={`role-option ${selected ? "selected" : ""}`}
-                    aria-pressed={selected}
-                    onClick={() =>
-                      patch({
-                        specialRoles: selected
-                          ? c.specialRoles.filter((r) => r !== role)
-                          : [...c.specialRoles, role],
-                      })
-                    }
                   >
-                    <div className="role-top">
-                      <span className="role-icon">
-                        <RoleIcon role={role} />
+                    <button
+                      className="role-toggle"
+                      aria-pressed={selected}
+                      onClick={() => toggle(role)}
+                    >
+                      <span className="role-top">
+                        <span className="role-icon">
+                          <RoleIcon role={role} />
+                        </span>
+                        <span className="check-box">
+                          {selected && <Check size={14} />}
+                        </span>
                       </span>
-                      <span className="check-box">
-                        {selected && <Check size={14} />}
+                      <h3>{info.name}</h3>
+                      <span className="role-team">
+                        {info.team} · {timing(role, c)}
                       </span>
-                    </div>
-                    <h3>{info.name}</h3>
-                    <span className="role-team">
-                      {info.team} · {timing(role)}
-                    </span>
-                    <p>{roleCard(role, c).description}</p>
-                  </button>
+                      <p>{roleCard(role, c).description}</p>
+                    </button>
+                    {selected && role === "wolfCub" && (
+                      <div
+                        className="segmented"
+                        role="group"
+                        aria-label="Anzahl Wolfsjunge"
+                      >
+                        {[1, 2].map((n) => (
+                          <button
+                            key={n}
+                            aria-pressed={rules.cubs === n}
+                            onClick={() => patch({ wolfCubCount: n })}
+                          >
+                            {n === 1 ? "Ein Junges" : "Zwei Junge"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {selected && (rules.omit > 0 || pinned) && (
+                      <button
+                        className="pin"
+                        aria-pressed={pinned}
+                        aria-label={`${info.name} immer dabei`}
+                        onClick={() =>
+                          patch({
+                            lockedRoles: pinned
+                              ? rules.locked.filter((r) => r !== role)
+                              : [...rules.locked, role],
+                          })
+                        }
+                      >
+                        <Pin size={15} />
+                        Immer dabei
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
-            <label className="toggle-row panel">
-              <div>
-                <strong>
-                  <Shuffle size={17} /> Eine Spezialrolle zufällig entfernen
-                </strong>
-                <p>
-                  Genau eine ausgewählte Spezialrolle bleibt geheim außerhalb
-                  des Pools. Fällt ein Sonderwolf weg, ersetzt ihn ein normaler
-                  Wolf.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={c.omitOneSpecial}
-                onChange={(e) => patch({ omitOneSpecial: e.target.checked })}
-              />
-            </label>
-            {c.specialRoles.includes("thief") && (
-              <p className="notice">
-                <Info size={18} /> Mit Dieb sind zusätzlich zwei Karten
-                außerhalb der Spielerhände. Weitere Spezialrollen können
-                ungespielt in der Reserve bleiben.
-              </p>
-            )}
           </>
         )}
         {step === 3 && (
@@ -418,6 +489,71 @@ export function SetupWizard({
                   ? "Auch bei Gleichzahl wird weitergespielt, bis kein Dorfmitglied mehr lebt."
                   : "Die Wölfe gewinnen früher, wenn sie mindestens so viele Stimmen haben wie der Rest und weder der Bürgermeister noch eine Rolle wie Hexe, Jäger oder Ritter das noch drehen kann."}
               </p>
+              {c.specialRoles.includes("thief") && (
+                <>
+                  <label>
+                    Was macht der Dieb?
+                    <select
+                      value={rules.thief}
+                      onChange={(e) =>
+                        patch({
+                          thiefMode: e.target.value as Config["thiefMode"],
+                        })
+                      }
+                    >
+                      <option value="steal">Er bestiehlt eine Person</option>
+                      <option value="reserve">
+                        Er wählt aus zwei Reservekarten
+                      </option>
+                    </select>
+                  </label>
+                  <p className="small muted">
+                    {rules.thief === "steal"
+                      ? "Er übernimmt die Rolle der Person, sie wird Dorfbewohner. Alle ausgewählten Rollen sind verteilt."
+                      : "Zwei Karten bleiben übrig. Dort kann auch eine ausgewählte Rolle liegen, die dann niemand hat."}
+                  </p>
+                </>
+              )}
+              {c.specialRoles.includes("piper") && (
+                <>
+                  <label>
+                    Wie verzaubert der Flötenspieler?
+                    <select
+                      value={rules.piper}
+                      onChange={(e) =>
+                        patch({
+                          piperMode: e.target.value as Config["piperMode"],
+                        })
+                      }
+                    >
+                      <option value="silent">
+                        Still: eine Person, niemand erfährt es
+                      </option>
+                      <option value="classic">
+                        Klassisch: zwei Personen, sie erkennen sich
+                      </option>
+                    </select>
+                  </label>
+                </>
+              )}
+              {c.specialRoles.includes("knight") && (
+                <label>
+                  Wen trifft die rostige Klinge?
+                  <select
+                    value={rules.knight}
+                    onChange={(e) =>
+                      patch({
+                        knightMode: e.target.value as Config["knightMode"],
+                      })
+                    }
+                  >
+                    <option value="seat">
+                      Den nächsten Wolf im Uhrzeigersinn
+                    </option>
+                    <option value="random">Einen ausgelosten Wolf</option>
+                  </select>
+                </label>
+              )}
             </section>
             <section className="panel">
               <h2>Der Dorfrat</h2>
@@ -453,6 +589,36 @@ export function SetupWizard({
                       Zählt doppelt (offizielle Regel)
                     </option>
                   </select>
+                </label>
+              )}
+              <label className="toggle-row">
+                <span>
+                  Startkarten offen zeigen
+                  <small>
+                    Einmal vor dem Austeilen: welche Karten im Spiel sind, ohne
+                    Namen.
+                  </small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={rules.openStart}
+                  onChange={(e) => patch({ openStart: e.target.checked })}
+                />
+              </label>
+              {rules.omit > 0 && (
+                <label className="toggle-row">
+                  <span>
+                    Rudel kennt eine fehlende Rolle
+                    <small>
+                      Hilft den Wölfen beim Bluffen. Sie erfahren in Nacht 1
+                      eine Dorfrolle, die heute niemand hat.
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={rules.packHint}
+                    onChange={(e) => patch({ packHint: e.target.checked })}
+                  />
                 </label>
               )}
               <label className="toggle-row">
@@ -506,12 +672,24 @@ export function SetupWizard({
                 </span>
               </div>
             </div>
-            <h2>Der mögliche Rollenpool</h2>
+            <ReadAloud>
+              {announcement(c).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </ReadAloud>
+            <h2>
+              {rules.omit
+                ? "Diese Rollen sind möglich"
+                : "Diese Rollen spielen"}
+            </h2>
             <div className="chips">
               {c.specialRoles.map((r) => (
                 <span key={r}>
                   <RoleIcon role={r} size={16} />
-                  {r === "sister" ? "Zwei Schwestern" : roleInfo[r].name}
+                  {groupName(r, c)}
+                  {rules.omit > 0 && rules.locked.includes(r) && (
+                    <Pin size={13} aria-label="immer dabei" />
+                  )}
                 </span>
               ))}
               {!c.specialRoles.length && <span>Keine Spezialrollen</span>}
@@ -520,17 +698,6 @@ export function SetupWizard({
                 Dorfbewohner füllen auf
               </span>
             </div>
-            <p>
-              {c.omitOneSpecial
-                ? "Eine Spezialrolle wird vor dem Mischen zufällig und geheim entfernt. Nur der Moderator erfährt das Ergebnis."
-                : "Alle ausgewählten Karten werden in den Pool aufgenommen."}
-            </p>
-            {c.specialRoles.includes("thief") && (
-              <p>
-                Mit Dieb liegen zwei zusätzliche Karten in der Reserve. Nicht
-                jede Spezialrolle muss in einer Spielerhand sein.
-              </p>
-            )}
             <div className="summary-rules">
               {c.specialRoles.includes("seer") && (
                 <span>Seherin: {seerModes[c.seerMode]}</span>
@@ -554,6 +721,23 @@ export function SetupWizard({
                     ? "doppelte Stimme"
                     : "Stichentscheid"}
               </span>
+              {c.specialRoles.includes("thief") && (
+                <span>
+                  Dieb:{" "}
+                  {rules.thief === "steal"
+                    ? "bestiehlt eine Person"
+                    : "zwei Reservekarten"}
+                </span>
+              )}
+              {c.specialRoles.includes("piper") && (
+                <span>
+                  Flötenspieler:{" "}
+                  {rules.piper === "silent" ? "still" : "klassisch"}
+                </span>
+              )}
+              {rules.packHint && rules.omit > 0 && (
+                <span>Rudel kennt eine fehlende Rolle</span>
+              )}
               {c.specialRoles.includes("cupid") && (
                 <span>Amor selbst verliebt: {c.cupidSelf ? "ja" : "nein"}</span>
               )}
@@ -566,6 +750,27 @@ export function SetupWizard({
                 ? "Wölfe gewinnen erst, wenn ausschließlich ihr Team lebt. Gleichzahl allein beendet die Partie nicht."
                 : "Wölfe gewinnen vorzeitig, sobald das Dorf sie weder per Abstimmung noch durch eine Rolle mehr aufhalten kann."}
             </p>
+          </section>
+        )}
+        {step === 4 && askSeats && (
+          <section className="panel seat-panel">
+            <h2>Sitzt ihr so?</h2>
+            <p>
+              In dieser Runde zählt, wer neben wem sitzt. Der letzte Platz liegt
+              wieder neben Platz 1.
+            </p>
+            <SeatCircle
+              names={c.names}
+              onChange={(names) => patch({ names })}
+            />
+            <label className="toggle-row">
+              <span>Wir sitzen so</span>
+              <input
+                type="checkbox"
+                checked={seated}
+                onChange={(e) => setSeated(e.target.checked)}
+              />
+            </label>
           </section>
         )}
         {step >= 2 &&
@@ -583,6 +788,14 @@ export function SetupWizard({
                 {e}
               </p>
             ))}
+        {step >= 2 && plan.suggestion !== null && (
+          <button
+            className="secondary"
+            onClick={() => patch({ omitCount: plan.suggestion! })}
+          >
+            „Zufällig weglassen“ auf {plan.suggestion} stellen
+          </button>
+        )}
         <footer className="wizard-footer">
           <button
             className="text-button"
@@ -602,7 +815,7 @@ export function SetupWizard({
           ) : (
             <button
               className="primary"
-              disabled={!!validation.errors.length}
+              disabled={!!validation.errors.length || (askSeats && !seated)}
               onClick={() => onStart(c)}
             >
               <Shuffle size={18} />

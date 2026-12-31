@@ -794,7 +794,7 @@ test("Sofort nochmal: gleiche Namen, Rollen und Regeln, direkt die erste Karte",
     page.getByRole("heading", { name: "Bitte an Anna weitergeben." }),
   ).toBeVisible();
   const next = await stored(page);
-  expect(next.config).toEqual(s.config);
+  expect(next.config).toMatchObject({ ...s.config });
   expect(next.gameId).not.toBe(s.gameId);
   expect(next).toMatchObject({ phase: "deal", round: 0, result: null });
 });

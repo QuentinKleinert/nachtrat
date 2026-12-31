@@ -31,6 +31,8 @@ export const specials: SpecialRole[] = [
   "judge",
   "girl",
   "angel",
+  "wolfCub",
+  "guest",
 ];
 /** Diese Rollen führt bisher nur die Laptop-Version. */
 export const laptopOnly: SpecialRole[] = [
@@ -41,6 +43,8 @@ export const laptopOnly: SpecialRole[] = [
   "judge",
   "girl",
   "angel",
+  "wolfCub",
+  "guest",
 ];
 /** Alle Rollen, die beide Versionen können. */
 export const onlineSpecials = specials.filter((r) => !laptopOnly.includes(r));
@@ -58,6 +62,20 @@ export const actorPowers: SpecialRole[] = [
   "bearTamer",
   "knight",
 ];
+/** Die Hausregeln einer Partie. Ohne Angabe gilt die bisherige Regel. */
+export const houseRules = (c: Config) => ({
+  omit: c.omitCount ?? (c.omitOneSpecial ? 1 : 0),
+  locked: c.lockedRoles ?? [],
+  thief: c.thiefMode ?? "reserve",
+  piper: c.piperMode ?? "classic",
+  knight: c.knightMode ?? "seat",
+  cubs: c.specialRoles.includes("wolfCub") ? (c.wolfCubCount ?? 1) : 0,
+  openStart: !!c.openStart,
+  packHint: !!c.packHint,
+});
+/** Der Dieb nimmt einer Person die Rolle, statt eine Reservekarte zu wählen. */
+export const thiefSteals = (c: Config) =>
+  c.specialRoles.includes("thief") && houseRules(c).thief === "steal";
 export const freeActorPowers = (c: Config) =>
   actorPowers.filter((r) => !c.specialRoles.includes(r));
 /** Mit dem Engel beginnt die Partie mit einem Tag. Der Pool ist öffentlich. */
@@ -81,9 +99,181 @@ export function defaultConfig(n = 8): Config {
     moderatorPin: "",
   };
 }
+/** Neue Runden am Laptop: jede markierte Rolle spielt mit, kein Reservestapel. */
+export const laptopConfig = (n = 8): Config => ({
+  ...defaultConfig(n),
+  omitOneSpecial: false,
+  omitCount: 0,
+  lockedRoles: [],
+  thiefMode: "steal",
+  piperMode: "silent",
+  wolfCubCount: 1,
+  knightMode: "seat",
+  openStart: false,
+  packHint: false,
+});
+/** Karten einer Gruppe: Plätze im Dorf und Plätze im Rudel. */
+function groupSize(c: Config, r: SpecialRole) {
+  if (r === "wolfCub") return { seats: 0, wolves: houseRules(c).cubs };
+  return isWolfRole(r)
+    ? { seats: 0, wolves: 1 }
+    : { seats: cardsFor(r), wolves: 0 };
+}
+/**
+ * Zählt für genau `omit` Auslassungen, wie viele Besetzungen aufgehen. Vorschau,
+ * Prüfung und Ziehung benutzen dieselbe Zählung.
+ */
+function combinations(
+  c: Config,
+  omit: number,
+  {
+    keep = [],
+    ignore,
+  }: { keep?: SpecialRole[]; ignore?: "seats" | "wolves" } = {},
+) {
+  const { locked } = houseRules(c);
+  const fixed = c.specialRoles.filter(
+    (r) => locked.includes(r) || keep.includes(r),
+  );
+  const optional = c.specialRoles.filter((r) => !fixed.includes(r));
+  const free = c.names.length - c.wolfCount;
+  const start = fixed.reduce(
+    (a, r) => {
+      const g = groupSize(c, r);
+      return {
+        seats: a.seats + g.seats,
+        wolves: a.wolves + g.wolves,
+        cub: a.cub || r === "wolfCub",
+      };
+    },
+    { seats: 0, wolves: 0, cub: false },
+  );
+  const memo = new Map<string, number>();
+  const count = (
+    i: number,
+    left: number,
+    seats: number,
+    wolves: number,
+    cub: boolean,
+  ): number => {
+    if (ignore !== "seats" && seats > free) return 0;
+    // Zum Wolfsjungen gehört immer mindestens ein normaler Werwolf.
+    if (ignore !== "wolves" && wolves > c.wolfCount - (cub ? 1 : 0)) return 0;
+    if (left < 0 || left > optional.length - i) return 0;
+    if (i === optional.length) return 1;
+    const key = `${i}/${left}/${seats}/${wolves}/${cub}`;
+    const known = memo.get(key);
+    if (known !== undefined) return known;
+    const g = groupSize(c, optional[i]);
+    const n =
+      count(
+        i + 1,
+        left,
+        seats + g.seats,
+        wolves + g.wolves,
+        cub || optional[i] === "wolfCub",
+      ) + count(i + 1, left - 1, seats, wolves, cub);
+    memo.set(key, n);
+    return n;
+  };
+  return {
+    optional,
+    total: count(0, omit, start.seats, start.wolves, start.cub),
+    /** Zieht fair: Jede gültige Besetzung ist gleich wahrscheinlich. */
+    draw(rng: Random): SpecialRole[] {
+      const omitted: SpecialRole[] = [];
+      let { seats, wolves, cub } = start;
+      let left = omit;
+      optional.forEach((r, i) => {
+        const g = groupSize(c, r);
+        const kept = {
+          seats: seats + g.seats,
+          wolves: wolves + g.wolves,
+          cub: cub || r === "wolfCub",
+        };
+        const stay = count(i + 1, left, kept.seats, kept.wolves, kept.cub);
+        const go = count(i + 1, left - 1, seats, wolves, cub);
+        if (rng(stay + go) < stay) ({ seats, wolves, cub } = kept);
+        else {
+          omitted.push(r);
+          left--;
+        }
+      });
+      return omitted;
+    },
+  };
+}
+/** Was die Runde über den Rollenpool wissen darf, dazu Engpass und Vorschlag. */
+export function poolPlan(c: Config) {
+  const { omit, locked } = houseRules(c);
+  const max = c.specialRoles.filter((r) => !locked.includes(r)).length;
+  const valid = Number.isInteger(omit) && omit >= 0 && omit <= max;
+  const total = valid ? combinations(c, omit).total : 0;
+  const options = Array.from({ length: max + 1 }, (_, k) => k).filter(
+    (k) => combinations(c, k).total > 0,
+  );
+  /** Nächstgelegene Zahl, mit der es aufgeht. Lieber etwas mehr weglassen. */
+  const suggestion =
+    total || !options.length
+      ? null
+      : [...options].sort(
+          (a, b) => Math.abs(a - omit) - Math.abs(b - omit) || b - a,
+        )[0];
+  return {
+    groups: c.specialRoles.length,
+    playing: c.specialRoles.length - omit,
+    omit,
+    max,
+    valid,
+    total,
+    suggestion,
+    /** Diese Rollen könnten nie mitspielen. */
+    impossible: total
+      ? c.specialRoles.filter(
+          (r) =>
+            !locked.includes(r) && !combinations(c, omit, { keep: [r] }).total,
+        )
+      : [],
+    tooManyCards: valid && !combinations(c, omit, { ignore: "wolves" }).total,
+    tooManyWolves: valid && !combinations(c, omit, { ignore: "seats" }).total,
+  };
+}
+function poolErrors(c: Config) {
+  const { locked, cubs } = houseRules(c);
+  if (
+    new Set(locked).size !== locked.length ||
+    locked.some((r) => !c.specialRoles.includes(r))
+  )
+    return ["Nur ausgewählte Rollen können immer dabei sein."];
+  if (c.specialRoles.includes("wolfCub") && cubs !== 1 && cubs !== 2)
+    return ["Es gibt ein oder zwei Wolfsjunge."];
+  const plan = poolPlan(c);
+  if (!plan.valid)
+    return [
+      `Zufällig weglassen: Erlaubt sind ganze Zahlen von 0 bis ${plan.max}.`,
+    ];
+  if (plan.total) return [];
+  const free = c.names.length - c.wolfCount;
+  const why = plan.tooManyCards
+    ? `Zu viele Karten: Bei ${c.names.length} Personen und ${c.wolfCount} ${c.wolfCount === 1 ? "Wolf" : "Wölfen"} sind nur ${free} Plätze für andere Rollen frei.`
+    : plan.tooManyWolves
+      ? `Zu viele Sonderwölfe für ${c.wolfCount} ${c.wolfCount === 1 ? "Wolf" : "Wölfe"}.${c.specialRoles.includes("wolfCub") ? " Zum Wolfsjungen gehört immer mindestens ein normaler Werwolf." : ""}`
+      : "So gehen Karten und Wölfe zusammen nicht auf.";
+  return [
+    `${why} ${
+      plan.suggestion !== null
+        ? `Stelle „Zufällig weglassen“ auf ${plan.suggestion}.`
+        : locked.length
+          ? "Löse eine Stecknadel oder wähle eine Rolle ab."
+          : "Wähle eine Rolle ab oder ändere die Wolfszahl."
+    }`,
+  ];
+}
 export function validateSetup(c: Config) {
   const errors: string[] = [];
   const warnings: string[] = [];
+  /** Neue Zählweise am Laptop. Online und Altbestand prüfen wie bisher. */
+  const pool = c.omitCount !== undefined;
   const n = c.names.length;
   if (n < 5 || n > 18)
     errors.push("Es müssen 5 bis 18 aktive Personen mitspielen.");
@@ -105,7 +295,8 @@ export function validateSetup(c: Config) {
     c.specialRoles.some((x) => !specials.includes(x))
   )
     errors.push("Jede Spezialrolle darf nur einmal vorkommen.");
-  if (c.omitOneSpecial && !c.specialRoles.length)
+  if (pool && !errors.length) errors.push(...poolErrors(c));
+  if (!pool && c.omitOneSpecial && !c.specialRoles.length)
     errors.push(
       "Zum zufälligen Entfernen muss mindestens eine Spezialrolle ausgewählt sein.",
     );
@@ -113,6 +304,7 @@ export function validateSetup(c: Config) {
     ? c.specialRoles.map((om) => c.specialRoles.filter((r) => r !== om))
     : [c.specialRoles];
   if (
+    !pool &&
     variants.some(
       (v) =>
         c.wolfCount +
@@ -123,7 +315,14 @@ export function validateSetup(c: Config) {
     errors.push(
       "Zu viele Rollenkarten: Reduziere Wölfe oder Spezialrollen. Jede mögliche Auslassung muss passen.",
     );
-  if (variants.some((v) => v.filter(isWolfRole).length > c.wolfCount))
+  if (
+    !pool &&
+    variants.some(
+      (v) =>
+        v.filter(isWolfRole).length + (v.includes("wolfCub") ? 1 : 0) >
+        c.wolfCount,
+    )
+  )
     errors.push(
       "Urwolf, Großer böser Wolf und Weißer Werwolf zählen als Wölfe. Erhöhe die Wolfszahl oder wähle weniger Sonderwölfe.",
     );
@@ -158,9 +357,20 @@ export function validateSetup(c: Config) {
     (c.specialRoles.includes("jester") || c.specialRoles.includes("cupid"))
   )
     warnings.push("Amor und Jester können kleine Runden stark verändern.");
-  if (n < 8 && c.specialRoles.includes("piper"))
+  const rules = houseRules(c);
+  if (c.specialRoles.includes("piper")) {
+    if (n < 8 && rules.piper === "classic")
+      warnings.push(
+        "Der Flötenspieler verzaubert zwei Personen pro Nacht. In kleinen Runden gewinnt er sehr schnell.",
+      );
+    if (n > 12 && rules.piper === "silent")
+      warnings.push(
+        "Ein Zauber pro Nacht reicht in großen Runden selten. Für den Flötenspieler passt hier die klassische Regel besser.",
+      );
+  }
+  if (rules.cubs && n < 9)
     warnings.push(
-      "Der Flötenspieler verzaubert zwei Personen pro Nacht. In kleinen Runden gewinnt er sehr schnell.",
+      "Stirbt das Wolfsjunge, beißt das Rudel zweimal. Kleine Runden sind dann schnell vorbei.",
     );
   if (c.specialRoles.includes("wolfHound"))
     warnings.push(
@@ -174,8 +384,18 @@ export function validateSetup(c: Config) {
     warnings.push(
       "Viele Einzelgänger: Dorf und Wölfe gewinnen dann nur noch selten.",
     );
-  if (c.omitOneSpecial && c.specialRoles.length === 1)
-    warnings.push("Die einzige ausgewählte Spezialrolle wird sicher entfernt.");
+  if (rules.omit && c.specialRoles.length === rules.omit)
+    warnings.push(
+      rules.omit === 1
+        ? "Die einzige ausgewählte Spezialrolle wird sicher entfernt."
+        : "Alle ausgewählten Spezialrollen werden sicher entfernt.",
+    );
+  if (pool && !errors.length)
+    poolPlan(c).impossible.forEach((r) =>
+      warnings.push(
+        `${roleInfo[r].name} passt in keine mögliche Besetzung und spielt nie mit.`,
+      ),
+    );
   return { errors, warnings };
 }
 export const cryptoRandom: Random = (max) => {
@@ -205,9 +425,19 @@ export function shuffle<T>(values: T[], rng: Random): T[] {
   }
   return a;
 }
-export function createDeal(c: Config, rng: Random = cryptoRandom) {
+export interface Deal {
+  cards: Role[];
+  reserveCards: Role[];
+  omittedRole: SpecialRole | null;
+  omittedRoles: SpecialRole[];
+  actorCards: Role[];
+  hintRole: SpecialRole | null;
+  luck: number;
+}
+export function createDeal(c: Config, rng: Random = cryptoRandom): Deal {
   const { errors } = validateSetup(c);
   if (errors.length) throw Error(errors.join(" "));
+  if (c.omitCount !== undefined) return dealPool(c, rng);
   const omittedRole = c.omitOneSpecial
     ? c.specialRoles[rng(c.specialRoles.length)]
     : null;
@@ -256,5 +486,69 @@ export function createDeal(c: Config, rng: Random = cryptoRandom) {
   const actorCards: Role[] = remaining.includes("actor")
     ? shuffle<Role>(freeActorPowers(c), rng).slice(0, 3)
     : [];
-  return { cards, reserveCards, omittedRole, actorCards };
+  return {
+    cards,
+    reserveCards,
+    omittedRole,
+    omittedRoles: omittedRole ? [omittedRole] : [],
+    actorCards,
+    hintRole: null,
+    luck: 0,
+  };
+}
+/** Rollen, die sicher zum Dorf gehören und sich für einen Bluff eignen. */
+const bluffRoles = specials.filter(
+  (r) =>
+    !isWolfRole(r) &&
+    !["jester", "piper", "angel", "wolfHound", "wildChild"].includes(r),
+);
+function dealPool(c: Config, rng: Random): Deal {
+  const { omit, locked, thief, cubs, packHint } = houseRules(c);
+  const omittedRoles = combinations(c, omit).draw(rng);
+  const playing = c.specialRoles.filter((r) => !omittedRoles.includes(r));
+  const special = playing
+    .filter(isWolfRole)
+    .flatMap((r) => Array<Role>(r === "wolfCub" ? cubs : 1).fill(r));
+  const wolves: Role[] = [
+    ...special,
+    ...Array<Role>(c.wolfCount - special.length).fill("werewolf"),
+  ];
+  const groups = playing.filter((r) => !isWolfRole(r));
+  const cardsOf = (roles: SpecialRole[]) =>
+    roles.flatMap((r) => Array<Role>(cardsFor(r)).fill(r));
+  const free = c.names.length - wolves.length;
+  const villagers = Array<Role>(free - cardsOf(groups).length).fill("villager");
+  let hand: Role[] = [...wolves, ...cardsOf(groups), ...villagers];
+  let reserveCards: Role[] = [];
+  if (thief === "reserve" && playing.includes("thief")) {
+    // Wölfe, Dieb, beide Schwestern und Festgestecktes sind immer verteilt.
+    const safe = groups.filter(
+      (r) => r === "thief" || r === "sister" || locked.includes(r),
+    );
+    const rest = shuffle<Role>(
+      [
+        ...cardsOf(groups.filter((r) => !safe.includes(r))),
+        ...villagers,
+        "villager",
+        "villager",
+      ],
+      rng,
+    );
+    reserveCards = rest.slice(-2);
+    hand = [...wolves, ...cardsOf(safe), ...rest.slice(0, -2)];
+  }
+  const cards = shuffle(hand, rng);
+  const actorCards: Role[] = playing.includes("actor")
+    ? shuffle<Role>(freeActorPowers(c), rng).slice(0, 3)
+    : [];
+  const bluffs = omittedRoles.filter((r) => bluffRoles.includes(r));
+  return {
+    cards,
+    reserveCards,
+    omittedRole: omittedRoles.length === 1 ? omittedRoles[0] : null,
+    omittedRoles,
+    actorCards,
+    hintRole: packHint && bluffs.length ? bluffs[rng(bluffs.length)] : null,
+    luck: rng(2 ** 31),
+  };
 }
