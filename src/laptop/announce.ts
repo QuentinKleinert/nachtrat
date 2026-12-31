@@ -28,6 +28,10 @@ export const groupName = (r: SpecialRole, c: Config) =>
       ? "Zwei Wolfsjunge"
       : roleInfo[r].name;
 
+/** Mitten im Satz: „Hexe und zwei Schwestern“. */
+const spoken = (roles: SpecialRole[], c: Config) =>
+  list(roles.map((r) => groupName(r, c).replace(/^Zwei /, "zwei ")));
+
 /** Was die Runde vor dem Start erfährt. Die Ziehung selbst bleibt geheim. */
 export function announcement(c: Config): string[] {
   const { locked, omit, thief, openStart } = houseRules(c);
@@ -39,19 +43,27 @@ export function announcement(c: Config): string[] {
       : `Bei uns spielen ${amount(c.wolfCount)} Wölfe mit.`,
   ];
   if (!c.specialRoles.length) lines.push("Alle anderen sind Dorfbewohner.");
-  else if (!omit)
-    lines.push(
-      `Dazu im Spiel: ${list(c.specialRoles.map((r) => groupName(r, c)))}.`,
-    );
+  else if (!omit) lines.push(`Dazu im Spiel: ${spoken(c.specialRoles, c)}.`);
   else {
     if (locked.length)
       lines.push(
-        `Sicher dabei: ${list(c.specialRoles.filter((r) => locked.includes(r)).map((r) => groupName(r, c)))}.`,
+        `Sicher dabei: ${spoken(
+          c.specialRoles.filter((r) => locked.includes(r)),
+          c,
+        )}.`,
       );
+    const open = c.specialRoles.filter((r) => !locked.includes(r));
+    const more = locked.length ? "weiteren " : "";
+    const come = `${playing === 1 ? "kommt" : "kommen"} ${amount(playing)} ins Spiel`;
     lines.push(
-      playing
-        ? `Aus ${amount(plan.max)} ${locked.length ? "weiteren " : ""}Rollen ${playing === 1 ? "kommt" : "kommen"} ${amount(playing)} ins Spiel. Welche ${omit === 1 ? "fehlt" : `${amount(omit)} fehlen`}, ${openStart ? "zeige ich euch gleich" : "bleibt geheim"}.`
-        : "Alle übrigen Rollen auf der Liste bleiben heute draußen.",
+      !playing
+        ? "Alle übrigen Rollen auf der Liste bleiben heute draußen."
+        : `${
+            // Einen kleinen Kreis nennt der Moderator beim Namen.
+            open.length <= 6
+              ? `Zur Auswahl stehen ${spoken(open, c)}. Davon ${come}.`
+              : `Aus ${amount(plan.max)} ${more}Rollen ${come}.`
+          } Welche ${omit === 1 ? "fehlt" : `${amount(omit)} fehlen`}, ${openStart ? "zeige ich euch gleich" : "bleibt geheim"}.`,
     );
   }
   if (c.specialRoles.includes("thief") && thief === "reserve")

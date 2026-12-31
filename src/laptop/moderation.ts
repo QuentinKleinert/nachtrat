@@ -13,6 +13,8 @@ import type {
 // möglicher Ziele oder verfügbare Kräfte dürfen den Scheinaufruf verraten.
 const wakeCalls: Record<NightStep, string> = {
   stolen: "Wen ich gerade angetippt habe, der öffnet kurz die Augen.",
+  gravedigger:
+    "Der Totengräber erwacht. Ich zeige dir die Karten der Verstorbenen.",
   guest: "Der Nachtgast erwacht und sucht sich ein Haus für diese Nacht.",
   thief: "Der Dieb erwacht und sieht sich die Karten an.",
   wolfHound:

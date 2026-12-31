@@ -720,6 +720,196 @@ input[type="checkbox"] {
   gap: 16px;
   margin-bottom: 22px;
 }
+.setup-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.setup-pair .wolf-config {
+  margin-bottom: 16px;
+  padding: 18px 22px;
+}
+.role-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+.role-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.role-filters button {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+.role-filters button[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold-light);
+}
+.role-grid.compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(235px, 100%), 1fr));
+  gap: 8px;
+}
+.compact .role-option {
+  min-height: 0;
+  padding: 0;
+}
+.compact .role-toggle {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 20px;
+  align-items: center;
+  align-content: center;
+  column-gap: 12px;
+  min-height: 58px;
+  padding: 7px 14px 7px 10px;
+}
+.compact .role-top {
+  display: contents;
+}
+.compact .role-icon {
+  grid-area: 1 / 1 / 3 / 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+.compact .check-box {
+  grid-area: 1 / 3 / 3 / 4;
+}
+.compact .role-toggle h3 {
+  grid-area: 1 / 2 / 2 / 3;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.compact .role-team {
+  grid-area: 2 / 2 / 3 / 3;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.compact .segmented {
+  margin: 0 10px 10px;
+}
+@media (min-width: 761px) {
+  /* Die Stecknadel steht neben dem Haken, damit alle Kacheln gleich hoch sind. */
+  .compact .role-option {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .compact .pin {
+    justify-content: center;
+    align-self: center;
+    width: 36px;
+    height: 36px;
+    margin: 0 8px 0 0;
+    padding: 0;
+  }
+  .compact .pin span {
+    display: none;
+  }
+  .compact .pin ~ .role-toggle,
+  .compact .role-toggle:has(~ .pin) {
+    padding-right: 8px;
+  }
+  .role-grid.compact .segmented {
+    grid-area: 2 / 1 / 3 / 3;
+    justify-self: start;
+    margin: 0 10px 10px;
+  }
+}
+.draw-panel {
+  margin-bottom: 22px;
+}
+.draw-panel summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.draw-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+}
+.group-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  margin-bottom: 22px;
+}
+.panel + .group-panel {
+  margin-top: 22px;
+}
+.group-panel > div:first-child {
+  flex: 1 1 320px;
+}
+.group-panel h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.group-panel p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.group-panel .button-row {
+  margin: 0;
+}
+/* Bei den Rollen immer im Blick: Aufrufe, Warnungen und „Weiter“. */
+.wizard-footer.with-status {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  gap: 16px;
+  margin: 0 -6px;
+  padding: 12px 6px;
+  background: var(--bg);
+}
+.wizard-status {
+  flex: 1;
+  min-width: 0;
+  max-height: 30dvh;
+  overflow-y: auto;
+  font-size: 14px;
+}
+.wizard-status > p {
+  margin: 4px 0;
+}
+.wizard-status summary {
+  min-height: 0;
+  padding: 2px 0;
+}
+.wizard-status .notice {
+  margin: 4px 0;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.night-load {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.night-load svg {
+  flex: none;
+  color: var(--gold);
+}
+.night-load b {
+  color: var(--gold-light);
+  font-size: 17px;
+}
 /* Auswahl und Stecknadel sind getrennte Knöpfe in einer Karte. */
 .role-toggle {
   display: flex;
@@ -1345,6 +1535,32 @@ input[type="checkbox"] {
   margin-top: 12px;
   color: var(--gold-light);
 }
+.private-people {
+  display: grid;
+  gap: 1.4vh;
+  width: min(100%, 900px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: clamp(20px, min(4.4vh, 4.6vw), 44px);
+  line-height: 1.15;
+}
+.private-people li {
+  display: grid;
+  grid-template-columns: auto 1fr 1.3fr;
+  align-items: center;
+  gap: 0 18px;
+  padding: 1.2vh 18px;
+  border: 1px solid #a58e5f;
+  border-radius: 14px;
+  text-align: left;
+}
+.private-people svg {
+  color: var(--gold);
+}
+.private-people strong {
+  color: var(--gold-light);
+}
 .private-full > button {
   flex-shrink: 0;
   max-width: 100%;
@@ -1356,9 +1572,15 @@ input[type="checkbox"] {
 .pick {
   margin: 4px 0 18px;
 }
+.pick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+}
 .pick-label {
-  display: block;
-  margin-bottom: 10px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -1383,7 +1605,12 @@ input[type="checkbox"] {
 .pick-option:hover {
   border-color: var(--gold);
 }
+.pick-option:disabled {
+  opacity: 0.38;
+}
 .pick-option.quiet {
+  min-height: 44px;
+  padding: 6px 16px;
   background: transparent;
   border-style: dashed;
   color: var(--muted);
@@ -1740,7 +1967,23 @@ input[type="checkbox"] {
   min-height: 48px;
 }
 .night-task .pick-option.quiet {
-  font-size: 13px;
+  min-height: 44px;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+.heal-row {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+.heal-row > .toggle-row {
+  flex: 1 1 280px;
+  margin: 0;
+}
+.repeat-card {
+  margin-bottom: 14px;
 }
 .night-main .action-footer {
   margin-top: 12px;
@@ -1831,15 +2074,103 @@ input[type="checkbox"] {
   .night-task .confirm-step {
     min-height: 46px;
   }
-  .night-task .pick-label {
+  .night-task .pick-head {
     margin-bottom: 6px;
+  }
+  .setup-shell .topbar {
+    height: 60px;
+  }
+  .setup-progress {
+    padding: 12px 24px;
+  }
+  .setup-main {
+    padding-top: 20px;
+  }
+  .setup-main .eyebrow {
+    margin-bottom: 8px;
+  }
+  .setup-main h1 {
+    margin-block: 0 8px;
+    font-size: 34px;
+  }
+  .setup-main > .lead {
+    margin-bottom: 16px;
+    font-size: 15px;
+  }
+  .setup-pair .wolf-config {
+    margin-bottom: 12px;
+    padding: 12px 18px;
+  }
+  .role-tools {
+    margin-bottom: 10px;
+  }
+  /* Auf flachen Laptops bekommt die Eingabe die ganze Breite. */
+  .game-layout {
+    grid-template-columns: 235px minmax(0, 1fr);
+  }
+  .phase-rail {
+    display: none;
+  }
+  .vote-main.game-main {
+    padding-block: 14px;
+  }
+  .vote-main .eyebrow {
+    margin-bottom: 6px;
+  }
+  .vote-main h1 {
+    margin: 0;
+    font-size: 28px;
+  }
+  .vote-main .segmented {
+    margin: 0;
+  }
+  .vote-main .read-aloud {
+    margin: 8px 0;
+    padding-block: 8px;
+  }
+  .vote-main .cue-text {
+    font-size: 17px;
+  }
+  .vote-main .vote-notes {
+    margin-bottom: 8px;
+  }
+  .vote-main .notice {
+    padding: 7px 12px;
+  }
+  .vote-main .confirm-step {
+    min-height: 46px;
+  }
+  .vote-main .action-panel {
+    margin-top: 8px;
+    padding: 14px 16px;
+  }
+  .vote-main .tally-grid {
+    gap: 8px;
+  }
+  .vote-main .tally-main {
+    min-height: 50px;
+  }
+  .vote-main .action-footer {
+    margin: 10px 0 -8px;
+    padding: 8px 0;
   }
   .night-task .action-footer {
     padding-block: 8px;
     margin-bottom: -6px;
   }
 }
-/* Nach den Eingaben im Dokumentfluss, damit auch die letzte Zeile sichtbar bleibt. */
+/*
+ * Bleibt am unteren Rand stehen, solange die Eingaben länger sind als das Bild.
+ * Der Platz dahinter gehört zum Fluss, deshalb bleibt die letzte Zeile erreichbar.
+ */
+.game-main .action-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+html {
+  scroll-padding-bottom: 110px;
+}
 .action-footer {
   background: #16222f;
   border-top: 1px solid var(--line);
@@ -2023,8 +2354,8 @@ input[type="checkbox"] {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .vote-notes {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
   gap: 8px;
   margin-bottom: 16px;
 }
@@ -2032,62 +2363,76 @@ input[type="checkbox"] {
 .discussion .morning-news {
   margin: 0;
 }
+.vote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
 .tally-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
-  margin-bottom: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr));
+  gap: 10px;
 }
+/* Name und Zähler nebeneinander, das Minus als eigener Knopf daneben. */
 .tally-card {
-  position: relative;
-}
-.tally-main {
-  width: 100%;
-  min-height: 112px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 14px 16px;
+  align-items: center;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #101b27;
+}
+.tally-card:hover {
+  border-color: var(--gold);
+}
+.tally-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
   color: var(--text);
   text-align: left;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.tally-main:hover {
-  border-color: var(--gold);
-}
 .tally-main:active {
-  transform: scale(0.98);
+  background: var(--panel2);
 }
 .tally-main span {
+  min-width: 0;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 1.2;
   overflow-wrap: anywhere;
-  padding-right: 34px;
 }
 .tally-main strong {
-  font-family: Georgia, serif;
-  font-weight: 400;
-  font-size: 40px;
+  font-weight: 500;
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--gold-light);
 }
 .tally-main small {
+  display: block;
+  margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-weight: 400;
+  font-size: 12px;
 }
 .tally-minus {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 34px;
-  height: 34px;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2787,16 +3132,105 @@ details li {
   .roster-person > div {
     overflow-wrap: anywhere;
   }
+  /* Eigener Bereich für die Aktion: Zurück und Bestätigen nebeneinander. */
   .action-footer {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 10px 0;
+  }
+  .action-footer .step-summary,
+  .game-main .action-footer .back-step ~ .step-summary {
+    order: -1;
+    flex: 1 0 100%;
+    font-size: 14px;
   }
   .action-footer p {
     max-width: none;
   }
   .action-footer .primary {
-    width: 100%;
+    flex: 1;
+  }
+  .setup-pair {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .setup-pair .wolf-config {
+    flex-wrap: nowrap;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+  }
+  .setup-pair h2 {
+    font-size: 20px;
+  }
+  .setup-pair .small-counter {
+    gap: 8px;
+  }
+  .role-filters button {
+    padding-inline: 11px;
+    font-size: 13px;
+  }
+  .vote-main.game-main {
+    padding-top: 16px;
+  }
+  .vote-main h1 {
+    margin: 0;
+    font-size: 27px;
+  }
+  .vote-main .read-aloud,
+  .vote-notes {
+    margin-block: 10px;
+  }
+  .vote-main .notice {
+    padding: 8px 10px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .vote-main .action-panel {
+    margin-top: 10px;
+    padding: 12px;
+  }
+  .compact .role-toggle {
+    grid-template-columns: 26px minmax(0, 1fr) 18px;
+    column-gap: 7px;
+    padding-inline: 7px;
+  }
+  .compact .role-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+  }
+  .compact .role-icon svg {
+    width: 16px;
+  }
+  .compact .check-box {
+    width: 18px;
+    height: 18px;
+  }
+  .compact .pin,
+  .compact .segmented {
+    margin: 0 8px 8px;
+  }
+  .role-grid.compact {
+    grid-template-columns: 1fr 1fr;
+  }
+  .compact .role-toggle h3 {
+    font-size: 14px;
+    hyphens: auto;
+  }
+  .wizard-footer.with-status {
+    flex-wrap: wrap;
+  }
+  .wizard-status {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .tally-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .tally-main {
+    min-height: 48px;
   }
   .game-footer {
     padding: 10px 20px;

@@ -461,6 +461,7 @@ export function validateChoice(t: Task, c: Choice) {
     charmed: [],
     stolen: [],
     guest: [],
+    gravedigger: [],
     vote: ["target"],
     hunter: ["target"],
     mayorDecision: ["target"],

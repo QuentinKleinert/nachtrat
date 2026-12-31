@@ -222,7 +222,8 @@ test("8 Personen: Einrichtung, sichere Verteilung, vollständige Partie, Reload,
   await page
     .getByRole("button", { name: "Gleiche Namen, Rollen anpassen" })
     .click();
-  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await expect(page.locator(".role-grid")).toBeVisible();
+  await page.getByRole("button", { name: "Zurück", exact: true }).click();
   await expect(page.getByLabel("Name Spieler 1", { exact: true })).toHaveValue(
     "Anna",
   );

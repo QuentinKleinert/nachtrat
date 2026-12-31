@@ -1,4 +1,5 @@
 import type {
+  Config,
   GameCore,
   Player,
   Team,
@@ -140,6 +141,7 @@ const order: NightStep[] = [
   "wildChild",
   "sisters",
   "judge",
+  "gravedigger",
   "seer",
   "fox",
   "actor",
@@ -214,6 +216,9 @@ export function getNightSchedule(s: GameCore) {
       if (theft && steals && startsWithDay(s.config)) return false;
       if (s.round !== 1 && FIRST_NIGHT.includes(step)) return false;
       if (step === "whiteWolf" && s.round % 2 !== 0) return false;
+      // Vor Nacht 1 ist nur nach dem Eröffnungstag mit dem Engel jemand tot.
+      if (step === "gravedigger" && s.round < 2 && !startsWithDay(s.config))
+        return false;
       if (step === "werewolf") return true;
       if (step === "lovers")
         return !!s.lovers || s.config.specialRoles.includes("cupid");
@@ -236,6 +241,36 @@ export function getNightSchedule(s: GameCore) {
       call: calls[step],
     }));
 }
+/**
+ * Aufrufe je Nacht, bevor die Karten verteilt sind. Fehlende und tote Rollen
+ * zählen mit, denn sie werden zum Schein aufgerufen: Die Zahl steht also fest.
+ */
+export function nightCalls(config: Config) {
+  const calls = (round: number, prelude = false) =>
+    getNightSchedule({
+      config,
+      round,
+      prelude,
+      players: [],
+      converted: [],
+      charmed: [],
+      actorCards: [],
+      lovers: null,
+      theft: null,
+      idiotRevealed: null,
+      foxPower: true,
+    } as unknown as GameCore).length;
+  return {
+    /** Diebstahl vor dem Eröffnungstag mit dem Engel. */
+    prelude: thiefSteals(config) && startsWithDay(config) ? calls(0, true) : 0,
+    first: calls(1),
+    even: calls(2),
+    odd: calls(3),
+  };
+}
+/** Tote, von denen der Totengräber noch nichts weiß. */
+export const newlyDead = (s: GameCore) =>
+  s.players.filter((p) => !p.alive && !s.buried.includes(p.id));
 export function nextNightStep(s: GameCore, after?: NightStep) {
   const schedule = getNightSchedule(s);
   const sequence = orderFor(s);

@@ -2,7 +2,7 @@
 
 ## Rollenpool, Dieb, Flötenspieler, Wolfsjunges und Nachtgast
 
-Stand: 31. Dezember 2026, Branch `rollenpool-und-nachtgast`, ausgehend von `b0f7afd`. Mac, Node 24.10.0. Nur Laptop-Version. **Noch nicht veröffentlicht.** Alle Prüfungen liefen lokal mit fiktiven Namen, ohne Produktionsdaten.
+Stand: 31. Dezember 2026, Commit `ae042c1`, ausgehend von `b0f7afd`. Mac, Node 24.10.0. Nur Laptop-Version. **Am 31. Dezember 2026 auf nachtrat.vercel.app veröffentlicht.** Seite, JavaScript und CSS waren live identisch mit dem geprüften Paket, danach bestanden 70 von 70 Browsertests gegen die echte Seite. Die übrigen Prüfungen liefen lokal mit fiktiven Namen, ohne Produktionsdaten.
 
 | Prüfung                                              | Ergebnis                                                                                      |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -36,7 +36,7 @@ Die Zufallspartien rechnen jede Nacht ein zweites Mal unabhängig nach (wer schl
 
 **Beim Testen gefunden und behoben:** Wolfsjunges ohne erwachsenen Wolf in alten Einstellungen, überlappende Plätze im Sitzkreis bei 18 langen Namen. Zwei Läufe überschritten bei stark ausgelastetem Rechner nur ihre Zeitgrenze und bestanden bei der Wiederholung.
 
-**Offen:** Die zweite Ausbaustufe (Eröffnungsdiskussion, Totengräber, Pechvogel, Medium, Barde, Pantomime, Aufschneider, Erbe) ist nicht umgesetzt. Echte Safari-Geräte, Tablets und Firefox wurden nicht geprüft. Die Hörprobe am Tisch, ob ein Scheinaufruf auffällt, können nur Menschen machen: Der Text ist gleich, die Pause macht der Moderator.
+**Offen:** Die zweite Ausbaustufe (Eröffnungsdiskussion, Pechvogel, Medium, Barde, Pantomime, Aufschneider, Erbe) ist nicht umgesetzt. Echte Safari-Geräte, Tablets und Firefox wurden nicht geprüft. Die Hörprobe am Tisch, ob ein Scheinaufruf auffällt, können nur Menschen machen: Der Text ist gleich, die Pause macht der Moderator.
 
 ## Erste Veröffentlichung
 

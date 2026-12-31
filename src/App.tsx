@@ -29,6 +29,7 @@ import {
   downloadFile,
   STORAGE_KEY,
 } from "./storage/store";
+import { removePrefs } from "./storage/prefs";
 import { Brand, Dialog, Eyebrow, Landscape } from "./ui/common";
 import { SetupWizard } from "./ui/SetupWizard";
 import { RoleReveal } from "./ui/RoleReveal";
@@ -85,6 +86,15 @@ export default function App() {
   const [privateCard, setPrivateCard] = useState<
     Parameters<ShowPrivate>[0] | null
   >(null);
+  const shown = useRef(privateCard);
+  shown.current = privateCard;
+  /** Vom Fensterwechsel verdecktes Ergebnis, gültig nur bis zur nächsten Aktion. */
+  const [missed, setMissed] = useState<{
+    card: Parameters<ShowPrivate>[0];
+    at: string;
+  } | null>(null);
+  const position = (g: GameState | null) => `${g?.gameId}/${g?.revision}`;
+  const [initialStep, setInitialStep] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [newConfirm, setNewConfirm] = useState(false);
   const [ownsLock, setOwnsLock] = useState(false);
@@ -158,6 +168,8 @@ export default function App() {
   }, [lockAttempt]);
   useEffect(() => {
     const hide = () => {
+      if (shown.current?.result)
+        setMissed({ card: shown.current, at: position(current.current) });
       setPrivateCard(null);
       setUnlocked(false);
       setPin("");
@@ -191,6 +203,7 @@ export default function App() {
   const hidePrivate = useCallback(() => {
     privateCard?.onDismiss?.();
     setPrivateCard(null);
+    setMissed(null);
     if (!locksAfterCard) return;
     setPin("");
     setUnlocked(false);
@@ -261,8 +274,9 @@ export default function App() {
       setError(e instanceof Error ? e.message : "Start fehlgeschlagen.");
     }
   }
-  function newGame(same = false) {
+  function newGame(same = false, step = 0) {
     setInitial(same && game ? game.config : undefined);
+    setInitialStep(step);
     setScreen("setup");
     setNewConfirm(false);
     setPrivateCard(null);
@@ -282,6 +296,7 @@ export default function App() {
     if (!ownsLock) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      removePrefs();
       setGame(null);
       setRawError(null);
       setError(null);
@@ -316,6 +331,7 @@ export default function App() {
     content = (
       <SetupWizard
         initial={initial}
+        initialStep={initialStep}
         onStart={start}
         onCancel={() => setScreen("home")}
       />
@@ -408,7 +424,7 @@ export default function App() {
             setUnlocked(false);
           }}
           onRematch={() => start(game.config)}
-          onNew={() => newGame(true)}
+          onNew={() => newGame(true, 2)}
           onHome={() => setScreen("home")}
         />
       );
@@ -427,6 +443,7 @@ export default function App() {
           }}
           onDelete={() => setDeleting(true)}
           showPrivate={setPrivateCard}
+          missed={missed?.at === position(game) ? missed.card : null}
         />
       );
   } else
@@ -624,8 +641,9 @@ export default function App() {
           onClose={() => setDeleting(false)}
         >
           <p>
-            Die gespeicherte Partie wird von diesem Browser entfernt. Exportiere
-            vorher eine private Sicherung, wenn du sie behalten möchtest.
+            Die gespeicherte Partie, eure gespeicherte Gruppe und die Favoriten
+            werden von diesem Browser entfernt. Exportiere vorher eine private
+            Sicherung, wenn du die Partie behalten möchtest.
           </p>
           <button className="danger" onClick={remove}>
             Lokale Daten löschen

@@ -3,10 +3,12 @@ import { getLegalTargets } from "../laptop/game";
 import { newCard, thiefCard } from "../laptop/cards";
 import { houseRules, thiefSteals } from "../game/setup";
 import { Eye } from "lucide-react";
-import type { Action, GameState, Role } from "../game/types";
+import type { Action, GameState, Player, Role } from "../game/types";
 import {
+  alive,
   foxInformation,
   hasBonusBite,
+  newlyDead,
   pairTeam,
   seerInformation,
   uncharmed,
@@ -28,6 +30,7 @@ import {
   ConfirmButton,
   PickButtons,
   TargetPicker,
+  seated,
   togglePair,
 } from "./Pick";
 import type { ShowPrivate } from "./ModeratorScreen";
@@ -37,10 +40,13 @@ export function NightStepPanel({
   s,
   send,
   showPrivate,
+  quick = false,
 }: {
   s: GameState;
   send: (a: Action) => boolean;
   showPrivate: ShowPrivate;
+  /** Schnellwahl: Ein Tipp auf den Namen löst die Aktion schon aus. */
+  quick?: boolean;
 }) {
   const step = s.nightStep!;
   const { item, actors, reason, number, total, previous } = nightGuide(s);
@@ -49,6 +55,13 @@ export function NightStepPanel({
   const silent = step === "piper" && houseRules(s.config).piper === "silent";
   /** Das Rudel rächt ein Wolfsjunges und darf zwei Häuser angreifen. */
   const bonus = step === "werewolf" && hasBonusBite(s);
+  /** Paare, Tränke, Infektion und zwei Angriffe werden immer bestätigt. */
+  const direct =
+    quick &&
+    !item.phantom &&
+    !bonus &&
+    ["wildChild", "bodyguard", "werewolf", "raven"].includes(step);
+  const everyone = alive(s);
   const wake = wakeCall(s.config, step);
   const options =
     step === "seer" ||
@@ -116,6 +129,7 @@ export function NightStepPanel({
     step === "sisters" ||
     step === "urwolf" ||
     step === "judge" ||
+    step === "gravedigger" ||
     step === "charmed" ||
     (step === "stolen" &&
       [s.theft?.thief, s.theft?.target].every((id) =>
@@ -130,7 +144,7 @@ export function NightStepPanel({
     (step === "thief" && !steals && !!target) ||
     (step === "cupid" && !!target && !!second && target !== second) ||
     (options !== null && !!target && (!bonus || target === "none" || !!second));
-  const perform = () => {
+  const perform = (target: string) => {
     const action: Action = {
       type: "NIGHT_ACTION",
       step,
@@ -155,6 +169,11 @@ export function NightStepPanel({
         });
       return;
     }
+    if (step === "gravedigger" && !item.phantom) {
+      const message = burialMessage(newlyDead(s));
+      if (send(action)) showPrivate(message);
+      return;
+    }
     const asActor = step === "actor";
     if (
       (step === "seer" || (asActor && card === "seer")) &&
@@ -166,6 +185,7 @@ export function NightStepPanel({
       const role = s.players.find((p) => p.id === target)!.role;
       if (send(action))
         showPrivate({
+          result: true,
           title: asActor ? "Für den Gaukler" : "Für die Seherin",
           lead: `${pName(target)} ist`,
           big: info,
@@ -182,6 +202,7 @@ export function NightStepPanel({
       const found = foxInformation(s, target);
       if (send(action))
         showPrivate({
+          result: true,
           title: asActor ? "Für den Gaukler" : "Für den Fuchs",
           lead: `${pName(target)} und die beiden Nachbarn`,
           big: found ? "Ja, Wolf!" : "Nein",
@@ -201,10 +222,14 @@ export function NightStepPanel({
   );
   const pair = s.lovers?.map((id) => pName(id)).join(" & ");
   const shows =
-    (step === "seer" || step === "fox" || card === "seer" || card === "fox") &&
     !item.phantom &&
-    !!target &&
-    target !== "none";
+    (step === "gravedigger" ||
+      ((step === "seer" ||
+        step === "fox" ||
+        card === "seer" ||
+        card === "fox") &&
+        !!target &&
+        target !== "none"));
   function summary() {
     if (item.phantom) return "";
     if (options?.length === 0)
@@ -214,6 +239,12 @@ export function NightStepPanel({
     switch (step) {
       case "cupid":
         return `${pName(target)} und ${pName(second)} werden verbunden.`;
+      case "gravedigger":
+        return newlyDead(s).length
+          ? `Neu gestorben: ${newlyDead(s)
+              .map((p) => `${p.name} (${roleInfo[p.role].name})`)
+              .join(", ")}.`
+          : "Niemand Neues. Zeig ihm trotzdem die Karte.";
       case "guest":
         return `Der Nachtgast schläft heute bei ${pName(target)}.`;
       case "werewolf":
@@ -360,8 +391,12 @@ export function NightStepPanel({
             {options && (
               <TargetPicker
                 players={options}
+                everyone={everyone}
                 value={target}
-                onChange={setTarget}
+                onChange={(id) => {
+                  setTarget(id);
+                  if (direct) perform(id);
+                }}
                 label={
                   steals
                     ? "Wen bestiehlt der Dieb?"
@@ -393,6 +428,7 @@ export function NightStepPanel({
               <TargetPicker
                 label="Zweites Opfer"
                 players={options!.filter((p) => p.id !== target)}
+                everyone={everyone}
                 value={second}
                 onChange={setSecond}
                 noneLabel="Kein zweiter Angriff"
@@ -484,7 +520,7 @@ export function NightStepPanel({
                       ? "Die letzte Person verzaubern"
                       : "Zwei Personen verzaubern"
                   }
-                  options={getLegalTargets(s, "piper")}
+                  options={seated(everyone, getLegalTargets(s, "piper"))}
                   selected={[target, second]}
                   onPick={(id) => {
                     if (charms === 1) {
@@ -547,6 +583,7 @@ export function NightStepPanel({
                     key={aimed}
                     label={`Ziel als ${roleInfo[aimed].name}`}
                     players={getLegalTargets(s, aimed, item.actorId!)}
+                    everyone={everyone}
                     value={target}
                     onChange={setTarget}
                     noneLabel="Kein Ziel"
@@ -642,7 +679,7 @@ export function NightStepPanel({
             {step === "cupid" && (
               <PickButtons
                 label="Zwei Verliebte antippen"
-                options={getLegalTargets(s, "cupid")}
+                options={seated(everyone, getLegalTargets(s, "cupid"))}
                 selected={[target, second]}
                 onPick={(id) => {
                   const [a, b] = togglePair([target, second], id);
@@ -710,46 +747,49 @@ export function NightStepPanel({
             )}
             {step === "witch" && !emptyWitch && (
               <>
-                {witch.healAvailable && (
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      showPrivate({
-                        title: "Für die Hexe",
-                        lead: "Die Wölfe greifen an",
-                        big: witch.wolfTarget
-                          ? pName(witch.wolfTarget)
-                          : "Niemanden",
-                        text: `Heiltrank: verfügbar · Gifttrank: ${witch.poisonAvailable ? "verfügbar" : "verbraucht"}`,
-                      })
-                    }
-                  >
-                    <Eye size={17} />
-                    Der Hexe das Opfer zeigen
-                  </button>
-                )}
-                {witch.healAvailable && (
-                  <label className="toggle-row">
-                    <span>
-                      Heiltrank einsetzen
-                      <small>
-                        {witch.wolfTarget
-                          ? `Opfer der Wölfe: ${pName(witch.wolfTarget)}`
-                          : "Heute gibt es kein Opfer. Frag trotzdem."}
-                      </small>
-                    </span>
-                    <input
-                      type="checkbox"
-                      disabled={!witch.wolfTarget}
-                      checked={heal}
-                      onChange={(e) => setHeal(e.target.checked)}
-                    />
-                  </label>
-                )}
+                <div className="heal-row">
+                  {witch.healAvailable && (
+                    <button
+                      className="secondary"
+                      onClick={() =>
+                        showPrivate({
+                          title: "Für die Hexe",
+                          lead: "Die Wölfe greifen an",
+                          big: witch.wolfTarget
+                            ? pName(witch.wolfTarget)
+                            : "Niemanden",
+                          text: `Heiltrank: verfügbar · Gifttrank: ${witch.poisonAvailable ? "verfügbar" : "verbraucht"}`,
+                        })
+                      }
+                    >
+                      <Eye size={17} />
+                      Der Hexe das Opfer zeigen
+                    </button>
+                  )}
+                  {witch.healAvailable && (
+                    <label className="toggle-row">
+                      <span>
+                        Heiltrank einsetzen
+                        <small>
+                          {witch.wolfTarget
+                            ? `Opfer der Wölfe: ${pName(witch.wolfTarget)}`
+                            : "Heute gibt es kein Opfer. Frag trotzdem."}
+                        </small>
+                      </span>
+                      <input
+                        type="checkbox"
+                        disabled={!witch.wolfTarget}
+                        checked={heal}
+                        onChange={(e) => setHeal(e.target.checked)}
+                      />
+                    </label>
+                  )}
+                </div>
                 {witch.poisonAvailable ? (
                   <TargetPicker
                     label="Gifttrank"
                     players={getLegalTargets(s, "witch")}
+                    everyone={everyone}
                     value={poison}
                     onChange={setPoison}
                     noneLabel="Gifttrank behalten"
@@ -783,28 +823,52 @@ export function NightStepPanel({
                       : (step === "actor" && !card) ||
                           (step === "thief" && !steals)
                         ? "Tippe eine Karte an."
-                        : "Tippe einen Namen an."}
+                        : direct
+                          ? "Ein Tipp auf den Namen genügt."
+                          : "Tippe einen Namen an."}
           </p>
-          <ConfirmButton disabled={!ready} onClick={perform}>
-            {shows
-              ? "Ergebnis zeigen"
-              : steals && !item.phantom
-                ? "Neue Karte zeigen"
-                : item.phantom ||
-                    [
-                      "stolen",
-                      "lovers",
-                      "sisters",
-                      "judge",
-                      "charmed",
-                    ].includes(step)
-                  ? "Weiter"
-                  : "Bestätigen"}
-          </ConfirmButton>
+          {(!direct || ready) && (
+            <ConfirmButton disabled={!ready} onClick={() => perform(target)}>
+              {shows
+                ? "Ergebnis zeigen"
+                : steals && !item.phantom
+                  ? "Neue Karte zeigen"
+                  : item.phantom ||
+                      [
+                        "stolen",
+                        "lovers",
+                        "sisters",
+                        "judge",
+                        "charmed",
+                      ].includes(step)
+                    ? "Weiter"
+                    : "Bestätigen"}
+            </ConfirmButton>
+          )}
         </div>
       </section>
     </>
   );
+}
+/** Nur Namen und Karten: keine Ursache, kein Partner, kein Seitenwechsel. */
+function burialMessage(dead: Player[]): PrivateMessage {
+  const title = "Für den Totengräber";
+  if (dead.length > 1)
+    return {
+      result: true,
+      title,
+      lead: "Neu gestorben",
+      people: dead.map((p) => ({ name: p.name, role: p.role })),
+    };
+  return dead.length
+    ? {
+        result: true,
+        title,
+        lead: `${dead[0].name} war`,
+        big: roleInfo[dead[0].role].name,
+        icon: dead[0].role,
+      }
+    : { result: true, title, lead: "Neu gestorben ist", big: "Niemand" };
 }
 function thiefMessage(s: GameState, role: Role): PrivateMessage {
   return {

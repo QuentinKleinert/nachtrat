@@ -54,6 +54,7 @@ import { BackButton, ConfirmButton, TargetPicker } from "./Pick";
 import type { PrivateMessage } from "./PrivateScreen";
 import { TimerDisplay } from "./PublicScreen";
 import { downloadFile } from "../storage/store";
+import { readQuick, saveQuick } from "../storage/prefs";
 export type ShowPrivate = (message: PrivateMessage) => void;
 export function ModeratorScreen({
   s,
@@ -62,6 +63,7 @@ export function ModeratorScreen({
   onHome,
   onDelete,
   showPrivate,
+  missed,
 }: {
   s: GameState;
   send: (a: Action) => boolean;
@@ -69,7 +71,10 @@ export function ModeratorScreen({
   onHome: () => void;
   onDelete: () => void;
   showPrivate: ShowPrivate;
+  /** Ergebniskarte, die ein Fensterwechsel verdeckt hat, bevor sie zu war. */
+  missed: PrivateMessage | null;
 }) {
+  const [quick, setQuick] = useState(readQuick);
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<{
     title: string;
@@ -107,6 +112,25 @@ export function ModeratorScreen({
         list.scrollTop += row.top - bounds.top - list.clientHeight / 2;
     }
   }, [s]);
+  const quickToggle = (
+    <label className="toggle-row">
+      <span>
+        Schnellwahl
+        <small>
+          Ein Tipp auf den Namen genügt bei Rudel, Leibwächter, Rabe und Wildem
+          Kind. „Zurück“ korrigiert.
+        </small>
+      </span>
+      <input
+        type="checkbox"
+        checked={quick}
+        onChange={(e) => {
+          setQuick(e.target.checked);
+          saveQuick(e.target.checked);
+        }}
+      />
+    </label>
+  );
   const phaseLabel =
     s.phase === "night"
       ? nightNames[s.nightStep!]
@@ -218,11 +242,25 @@ export function ModeratorScreen({
           </div>
         </aside>
         <main
-          className={`game-main ${s.phase === "night" ? "night-main" : ""}`}
+          className={`game-main ${s.phase === "night" ? "night-main" : ""} ${["dayVote", "mayorElection"].includes(s.phase) ? "vote-main" : ""}`}
           key={`${s.phase}-${s.nightStep}-${s.vote?.runoff}-${s.resolution?.hunters[0] ?? ""}`}
         >
+          {missed && (
+            <button
+              className="secondary repeat-card"
+              onClick={() => showPrivate(missed)}
+            >
+              <Eye size={17} />
+              Ergebnis erneut zeigen · {missed.title}
+            </button>
+          )}
           {s.phase === "night" && (
-            <NightStepPanel s={s} send={send} showPrivate={showPrivate} />
+            <NightStepPanel
+              s={s}
+              send={send}
+              showPrivate={showPrivate}
+              quick={quick}
+            />
           )}
           {s.phase === "nightIntro" && (
             <>
@@ -289,6 +327,7 @@ export function ModeratorScreen({
                     niemand, wer fehlt.
                   </p>
                 )}
+                {s.round === 0 && quickToggle}
                 <details>
                   <summary>Hausregeln nachsehen</summary>
                   <div className="chips">
@@ -682,6 +721,7 @@ export function ModeratorScreen({
       {menu && (
         <Dialog title="Moderator-Menü" onClose={() => setMenu(false)}>
           <div className="menu-list">
+            {quickToggle}
             <button
               onClick={() => {
                 downloadFile(
@@ -1102,6 +1142,13 @@ function VotePanel({
     !mayor && !v.runoff && s.ravenMark && v.candidates.includes(s.ravenMark)
       ? s.ravenMark
       : null;
+  /** Beim Händezählen prüft das nur der Moderator, sonst fehlt der Partner. */
+  const couple =
+    mode === "count" &&
+    !mayor &&
+    s.lovers?.every((id) => eligible.some((p) => p.id === id))
+      ? s.lovers
+      : null;
   const counted = Object.values(counts).reduce((a, b) => a + b, 0);
   const missingMayor = double && !mayorChoice;
   const invalidMayor = double && !!extra && !counts[extra];
@@ -1170,7 +1217,23 @@ function VotePanel({
             ? "Ein Amt für das Dorf"
             : `Tag ${dayNumber(s)} · ${s.dayVotes > 1 ? "Zweite Abstimmung" : "Eine Stimme pro Person"}`}
       </Eyebrow>
-      <h1>{mayor ? "Wer führt euren Dorfrat?" : "Das Dorf hat die Wahl."}</h1>
+      <div className="vote-head">
+        <h1>{mayor ? "Wer führt euren Dorfrat?" : "Das Dorf hat die Wahl."}</h1>
+        <div className="segmented" role="group" aria-label="Stimmen erfassen">
+          <button
+            aria-pressed={mode === "count"}
+            onClick={() => setMode("count")}
+          >
+            Hände zählen
+          </button>
+          <button
+            aria-pressed={mode === "each"}
+            onClick={() => setMode("each")}
+          >
+            Einzeln erfassen
+          </button>
+        </div>
+      </div>
       <ReadAloud>
         {eyesOpen(s) && !v.runoff && "Alle öffnen wieder die Augen. "}
         {mayor
@@ -1180,27 +1243,14 @@ function VotePanel({
           ? " In dieser einzigen Stichwahl sind nur die führenden Kandidaten wählbar."
           : ""}
       </ReadAloud>
-      <div className="segmented" role="group" aria-label="Stimmen erfassen">
-        <button
-          aria-pressed={mode === "count"}
-          onClick={() => setMode("count")}
-        >
-          Hände zählen
-        </button>
-        <button aria-pressed={mode === "each"} onClick={() => setMode("each")}>
-          Einzeln erfassen
-        </button>
-      </div>
-      {mode === "count" &&
-        !mayor &&
-        s.lovers?.every((id) => eligible.some((p) => p.id === id)) && (
-          <p className="notice">
-            <Info size={17} /> {s.lovers.map(name).join(" und ")} sind verliebt
-            und dürfen nicht gegeneinander stimmen.
-          </p>
-        )}
-      {(raven || double || s.idiotRevealed) && (
+      {(raven || double || s.idiotRevealed || couple) && (
         <div className="vote-notes">
+          {couple && (
+            <p className="notice">
+              <Info size={17} /> {couple.map(name).join(" und ")} sind verliebt
+              und dürfen nicht gegeneinander stimmen.
+            </p>
+          )}
           {raven && (
             <p className="notice">
               <Info size={17} />
@@ -1238,11 +1288,13 @@ function VotePanel({
                     aria-label={`Stimme für ${p.name} zählen`}
                     onClick={() => bump(p.id, 1)}
                   >
-                    <span>{p.name}</span>
+                    <span>
+                      {p.name}
+                      {(totals[p.id] ?? 0) !== (counts[p.id] ?? 0) && (
+                        <small>gesamt {totals[p.id] ?? 0}</small>
+                      )}
+                    </span>
                     <strong>{counts[p.id] ?? 0}</strong>
-                    {(totals[p.id] ?? 0) !== (counts[p.id] ?? 0) && (
-                      <small>gesamt {totals[p.id] ?? 0}</small>
-                    )}
                   </button>
                   <button
                     className="tally-minus"
@@ -1250,7 +1302,7 @@ function VotePanel({
                     disabled={!counts[p.id]}
                     onClick={() => bump(p.id, -1)}
                   >
-                    <Minus size={16} />
+                    <Minus size={18} />
                   </button>
                 </div>
               ))}

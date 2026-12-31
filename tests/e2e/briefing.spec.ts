@@ -264,7 +264,7 @@ test.describe("Tischpartien von der Einrichtung bis zum Ergebnis", () => {
       page
         .getByRole("group", { name: guest })
         .getByRole("button", { name: "Greta" }),
-    ).toHaveCount(0);
+    ).toBeDisabled();
     await pick(page, "Finn", guest);
     await ok(page);
     expect(await page.locator(".night-main > .read-aloud").innerText()).toBe(
@@ -337,7 +337,7 @@ test("A03/A04 – Stecknadel, Engpass und Vorschlag in der Einrichtung", async (
   await button(page, "„Zufällig weglassen“ auf 1 stellen").click();
   await expect(page.locator(".error")).toHaveCount(0);
   await expect(page.locator(".read-aloud")).toContainText(
-    "Aus drei Rollen kommen zwei ins Spiel. Welche fehlt, bleibt geheim.",
+    "Zur Auswahl stehen Hexe, Jäger und zwei Schwestern. Davon kommen zwei ins Spiel. Welche fehlt, bleibt geheim.",
   );
   await expect(start).toBeEnabled();
   await button(page, "Zurück").click();
@@ -670,14 +670,16 @@ for (const [width, height] of [
     // Nur mit der Tastatur zwei Häuser wählen und bestätigen.
     const first = page
       .getByRole("group", { name: "Erstes Opfer" })
-      .getByRole("button")
+      .locator(".pick-grid button:enabled")
       .first();
+    await expect(first).toBeEnabled();
     await first.focus();
     await page.keyboard.press("Enter");
     const second = page
       .getByRole("group", { name: "Zweites Opfer" })
-      .getByRole("button")
+      .locator(".pick-grid button:enabled")
       .nth(1);
+    await expect(second).toBeEnabled();
     await second.focus();
     await page.keyboard.press("Space");
     await fits("zwei Angriffe");

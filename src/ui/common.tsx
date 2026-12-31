@@ -36,6 +36,7 @@ import {
   Feather,
   Baby,
   DoorOpen,
+  Shovel,
 } from "lucide-react";
 import type { Role } from "../game/types";
 export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
@@ -69,6 +70,7 @@ export function RoleIcon({ role, size = 26 }: { role: Role; size?: number }) {
     angel: Feather,
     wolfCub: Baby,
     guest: DoorOpen,
+    gravedigger: Shovel,
   }[role];
   return <C size={size} strokeWidth={1.5} />;
 }

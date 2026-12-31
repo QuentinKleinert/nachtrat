@@ -6,6 +6,7 @@ import {
   evaluateVictory,
   foxInformation,
   getNightSchedule,
+  newlyDead,
   seerInformation,
   witchInformation,
 } from "./rules";
@@ -466,5 +467,49 @@ describe("Laptop-Rollen", () => {
       reason: "geht",
     });
     expect(settle(fixed).result).toBeNull();
+  });
+  it("R28 Totengräber", () => {
+    const start = table(["gravedigger", "witch", "werewolf", V, V, V, V], {
+      revealRoleOnDeath: false,
+    });
+    // Vor der ersten Nacht ist niemand tot, also kein leerer Aufruf.
+    expect(step(at(start, null), "gravedigger")).toBeUndefined();
+    let s = settle(dawn(start, { wolfTarget: "1" }));
+    s = lynch(s, "3");
+    s = at(s, "gravedigger", 2);
+    expect(step(s, "gravedigger")).toMatchObject({
+      actorId: "0",
+      phantom: false,
+    });
+    expect(newlyDead(s).map((p) => p.role)).toEqual(["witch", V]);
+    const seen = act(s, { type: "NIGHT_ACTION", step: "gravedigger" });
+    expect(seen.buried).toEqual(["1", "3"]);
+    expect(newlyDead(seen)).toEqual([]);
+    expect(act(seen, { type: "UNDO" }).buried).toEqual([]);
+    // Jeder Tod wird genau einmal gemeldet.
+    seen.nightStep = null;
+    const later = at(settle(dawn(seen, { wolfTarget: "4" }, 2)), null, 3);
+    expect(newlyDead(later).map((p) => p.id)).toEqual(["4"]);
+  });
+  it("R28 Totengräber: tot in der Kette, gestohlene Karte, Engel, Sieg", () => {
+    // Stirbt er selbst, bleibt nur der Scheinaufruf.
+    const pair = table(["gravedigger", "cupid", "werewolf", V, V, V, V]);
+    pair.lovers = ["0", "3"];
+    const gone = settle(dawn(pair, { wolfTarget: "3" }));
+    expect(dead(gone)).toEqual(["0", "3"]);
+    expect(step(at(gone, null, 2), "gravedigger")!.phantom).toBe(true);
+    // Gezeigt wird die Karte beim Tod, kein Seitenwechsel.
+    const swap = table(["gravedigger", "wildChild", "werewolf", V, V, V]);
+    swap.converted = ["1"];
+    kill(swap, "1");
+    expect(newlyDead(swap).map((p) => p.role)).toEqual(["wildChild"]);
+    // Nach dem Eröffnungstag mit dem Engel kommt er schon in Nacht 1.
+    const angel = table(["gravedigger", "angel", "werewolf", V, V, V]);
+    expect(step(at(angel, null, 1), "gravedigger")).toBeDefined();
+    const won = lynch(day(table(["gravedigger", "werewolf", V, V, V])), "1");
+    expect(won.result).toMatchObject({
+      kind: "village",
+      winners: ["0", "2", "3", "4"],
+    });
   });
 });

@@ -18,6 +18,10 @@ export type PrivateMessage = {
   icon?: Role;
   /** Karten zum Aussuchen, für Dieb und Gaukler. */
   cards?: { role: Role; text: string; goal?: string }[];
+  /** Mehrere Personen mit ihrer Karte, für den Totengräber. */
+  people?: { name: string; role: Role }[];
+  /** Ergebnis einer erledigten Aktion: nach einer Unterbrechung erneut zeigbar. */
+  result?: boolean;
 };
 /** So groß wie möglich, ohne dass ein Wort umbricht oder der Knopf verschwindet. */
 export function bigSize(text: string) {
@@ -66,6 +70,17 @@ export function PrivateScreen({
               </section>
             ))}
           </div>
+        )}
+        {message.people && (
+          <ul className="private-people">
+            {message.people.map((p) => (
+              <li key={p.name}>
+                <RoleIcon role={p.role} size={34} />
+                <span>{p.name}</span>
+                <strong>{roleInfo[p.role].name}</strong>
+              </li>
+            ))}
+          </ul>
         )}
         {message.text && <p className="private-text">{message.text}</p>}
       </main>

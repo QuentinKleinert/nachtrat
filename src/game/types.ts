@@ -28,6 +28,7 @@ export const ROLES = [
   "angel",
   "wolfCub",
   "guest",
+  "gravedigger",
 ] as const;
 /** Rollen, die als Wolf ausgeteilt werden und in der Wolfszahl enthalten sind. */
 export const WOLF_ROLES = [
@@ -70,6 +71,7 @@ export type NightStep =
   | "wolfHound"
   | "sisters"
   | "judge"
+  | "gravedigger"
   | "seer"
   | "fox"
   | "actor"
@@ -250,6 +252,8 @@ export interface GameCore {
   revenge: { cub: string; night: number }[];
   /** Fehlende Dorfrolle, die das Rudel als Bluff erfährt. */
   hintRole: SpecialRole | null;
+  /** Verstorbene, deren Karte der Totengräber schon gesehen hat. */
+  buried: string[];
   /** Einmal gezogene Zufallszahl, damit „Zurück“ nichts neu auslost. */
   luck: number;
   /** Ergebnis der zuletzt abgeschlossenen Todesauflösung, öffentlich. */

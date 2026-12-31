@@ -24,7 +24,7 @@ const phase = z.enum([
 const special = z.enum(
   specials as [(typeof specials)[number], ...(typeof specials)[number][]],
 );
-const config = z.object({
+export const config = z.object({
   names: z.array(z.string().min(1).max(24)).min(5).max(18),
   moderator: z.string().max(100),
   wolfCount: z.number().int(),
@@ -115,6 +115,7 @@ const core = z.object({
       "charmed",
       "stolen",
       "guest",
+      "gravedigger",
     ])
     .nullable(),
   nightDraft: z.object({
@@ -190,6 +191,7 @@ const core = z.object({
     .default([]),
   hintRole: special.nullable().default(null),
   luck: z.number().int().nonnegative().default(0),
+  buried: z.array(id).default([]),
   news: z
     .object({
       round: z.number().int().nonnegative(),
@@ -323,6 +325,7 @@ export function parseGame(raw: string): GameState {
       state.theft?.thief ?? null,
       state.theft?.target ?? null,
       ...state.revenge.map((r) => r.cub),
+      ...state.buried,
       state.nightDraft.visitTarget,
       state.nightDraft.bonusTarget,
       ...state.charmed,

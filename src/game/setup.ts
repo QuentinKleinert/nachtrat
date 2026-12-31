@@ -33,6 +33,7 @@ export const specials: SpecialRole[] = [
   "angel",
   "wolfCub",
   "guest",
+  "gravedigger",
 ];
 /** Diese Rollen führt bisher nur die Laptop-Version. */
 export const laptopOnly: SpecialRole[] = [
@@ -45,6 +46,7 @@ export const laptopOnly: SpecialRole[] = [
   "angel",
   "wolfCub",
   "guest",
+  "gravedigger",
 ];
 /** Alle Rollen, die beide Versionen können. */
 export const onlineSpecials = specials.filter((r) => !laptopOnly.includes(r));
@@ -123,13 +125,24 @@ function groupSize(c: Config, r: SpecialRole) {
  * Zählt für genau `omit` Auslassungen, wie viele Besetzungen aufgehen. Vorschau,
  * Prüfung und Ziehung benutzen dieselbe Zählung.
  */
-function combinations(
+export function combinations(
   c: Config,
   omit: number,
   {
     keep = [],
     ignore,
-  }: { keep?: SpecialRole[]; ignore?: "seats" | "wolves" } = {},
+    spare = 0,
+    cost = () => [],
+    caps = [],
+  }: {
+    keep?: SpecialRole[];
+    ignore?: "seats" | "wolves";
+    /** So viele Karten zu viel sind erlaubt, weil später noch welche wegfallen. */
+    spare?: number;
+    /** Weitere Größen je Rolle mit Obergrenze, zum Beispiel Nachtaufrufe. */
+    cost?: (r: SpecialRole) => number[];
+    caps?: number[];
+  } = {},
 ) {
   const { locked } = houseRules(c);
   const fixed = c.specialRoles.filter(
@@ -137,63 +150,59 @@ function combinations(
   );
   const optional = c.specialRoles.filter((r) => !fixed.includes(r));
   const free = c.names.length - c.wolfCount;
-  const start = fixed.reduce(
-    (a, r) => {
-      const g = groupSize(c, r);
-      return {
-        seats: a.seats + g.seats,
-        wolves: a.wolves + g.wolves,
-        cub: a.cub || r === "wolfCub",
-      };
-    },
-    { seats: 0, wolves: 0, cub: false },
-  );
+  type Load = { seats: number; wolves: number; cub: boolean; more: number[] };
+  const plus = (a: Load, r: SpecialRole): Load => {
+    const g = groupSize(c, r);
+    const more = cost(r);
+    return {
+      seats: a.seats + g.seats,
+      wolves: a.wolves + g.wolves,
+      cub: a.cub || r === "wolfCub",
+      more: a.more.map((x, k) => x + (more[k] ?? 0)),
+    };
+  };
+  const start = fixed.reduce<Load>(plus, {
+    seats: 0,
+    wolves: 0,
+    cub: false,
+    more: caps.map(() => 0),
+  });
   const memo = new Map<string, number>();
-  const count = (
-    i: number,
-    left: number,
-    seats: number,
-    wolves: number,
-    cub: boolean,
-  ): number => {
-    if (ignore !== "seats" && seats > free) return 0;
+  const count = (i: number, left: number, load: Load): number => {
+    if (ignore !== "seats" && load.seats > free + spare) return 0;
     // Zum Wolfsjungen gehört immer mindestens ein normaler Werwolf.
-    if (ignore !== "wolves" && wolves > c.wolfCount - (cub ? 1 : 0)) return 0;
+    if (
+      ignore !== "wolves" &&
+      load.wolves > c.wolfCount + spare - (load.cub ? 1 : 0)
+    )
+      return 0;
+    if (load.more.some((x, k) => x > caps[k])) return 0;
     if (left < 0 || left > optional.length - i) return 0;
     if (i === optional.length) return 1;
-    const key = `${i}/${left}/${seats}/${wolves}/${cub}`;
+    const key = [i, left, load.seats, load.wolves, load.cub, ...load.more].join(
+      "/",
+    );
     const known = memo.get(key);
     if (known !== undefined) return known;
-    const g = groupSize(c, optional[i]);
     const n =
-      count(
-        i + 1,
-        left,
-        seats + g.seats,
-        wolves + g.wolves,
-        cub || optional[i] === "wolfCub",
-      ) + count(i + 1, left - 1, seats, wolves, cub);
+      count(i + 1, left, plus(load, optional[i])) +
+      count(i + 1, left - 1, load);
     memo.set(key, n);
     return n;
   };
   return {
     optional,
-    total: count(0, omit, start.seats, start.wolves, start.cub),
+    total: count(0, omit, start),
     /** Zieht fair: Jede gültige Besetzung ist gleich wahrscheinlich. */
     draw(rng: Random): SpecialRole[] {
       const omitted: SpecialRole[] = [];
-      let { seats, wolves, cub } = start;
+      let load = start;
       let left = omit;
       optional.forEach((r, i) => {
-        const g = groupSize(c, r);
-        const kept = {
-          seats: seats + g.seats,
-          wolves: wolves + g.wolves,
-          cub: cub || r === "wolfCub",
-        };
-        const stay = count(i + 1, left, kept.seats, kept.wolves, kept.cub);
-        const go = count(i + 1, left - 1, seats, wolves, cub);
-        if (rng(stay + go) < stay) ({ seats, wolves, cub } = kept);
+        const kept = plus(load, r);
+        const stay = count(i + 1, left, kept);
+        const go = count(i + 1, left - 1, load);
+        if (rng(stay + go) < stay) load = kept;
         else {
           omitted.push(r);
           left--;
@@ -368,6 +377,10 @@ export function validateSetup(c: Config) {
         "Ein Zauber pro Nacht reicht in großen Runden selten. Für den Flötenspieler passt hier die klassische Regel besser.",
       );
   }
+  if (c.specialRoles.includes("gravedigger") && c.revealRoleOnDeath)
+    warnings.push(
+      "Rollen werden beim Tod offen gezeigt. Der Totengräber erfährt dann nichts, was nicht alle wissen.",
+    );
   if (rules.cubs && n < 9)
     warnings.push(
       "Stirbt das Wolfsjunge, beißt das Rudel zweimal. Kleine Runden sind dann schnell vorbei.",

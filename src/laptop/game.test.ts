@@ -204,7 +204,7 @@ describe("Laptop · Nacht und Abstimmung", () => {
     expect(timing("raven", laptopConfig(8))).not.toContain("als Letztes");
   });
 });
-it("alle 351 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein", () => {
+it("alle 378 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein", () => {
   const first: NightStep[] = [
     "thief",
     "wolfHound",
@@ -215,6 +215,7 @@ it("alle 351 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein",
     "judge",
   ];
   const rest: NightStep[] = [
+    "gravedigger",
     "seer",
     "fox",
     "actor",
@@ -274,6 +275,10 @@ it("alle 351 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein",
               ).filter(
                 (step) =>
                   (step !== "whiteWolf" || round === 2) &&
+                  // In Nacht 1 ist nur nach dem Tag des Engels jemand tot.
+                  (step !== "gravedigger" ||
+                    round > 1 ||
+                    specialRoles.includes("angel")) &&
                   (step === "werewolf" ||
                     specialRoles.includes(owner(step) as SpecialRole)),
               );
@@ -288,9 +293,9 @@ it("alle 351 Zweierkombinationen halten die Nachtfolge auch bei Auslassung ein",
             }
           }
     }
-  expect(combos).toBe(351);
+  expect(combos).toBe(378);
 });
-it("alle 351 Paare mit den neuen Regeln: Diebstahl zuerst, stiller Zauber vor der Jagd", () => {
+it("alle 378 Paare mit den neuen Regeln: Diebstahl zuerst, stiller Zauber vor der Jagd", () => {
   const sequence: NightStep[] = [
     "thief",
     "stolen",
@@ -300,6 +305,7 @@ it("alle 351 Paare mit den neuen Regeln: Diebstahl zuerst, stiller Zauber vor de
     "wildChild",
     "sisters",
     "judge",
+    "gravedigger",
     "seer",
     "fox",
     "actor",
@@ -343,6 +349,12 @@ it("alle 351 Paare mit den neuen Regeln: Diebstahl zuerst, stiller Zauber vor de
               if (round > 1 && k < 8) return false;
               if (step === "werewolf") return true;
               if (step === "whiteWolf" && round === 1) return false;
+              if (
+                step === "gravedigger" &&
+                round === 1 &&
+                !pair.includes("angel")
+              )
+                return false;
               // Mit dem Engel war der Diebstahl schon vor dem ersten Tag.
               if (k < 2 && pair.includes("angel")) return false;
               return pair.includes(owner[step] ?? (step as SpecialRole));
@@ -356,5 +368,5 @@ it("alle 351 Paare mit den neuen Regeln: Diebstahl zuerst, stiller Zauber vor de
         }
       }
     }
-  expect(combos).toBe(351);
+  expect(combos).toBe(378);
 });

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import {
   ArrowLeft,
+  Bookmark,
   ArrowRight,
   Check,
   Minus,
@@ -17,41 +18,46 @@ import {
   houseRules,
   laptopConfig,
   poolPlan,
-  specials,
   startsWithDay,
   validateSetup,
 } from "../game/setup";
-import { roleCard, timing } from "../laptop/cards";
-import { roleInfo, seerModes } from "../content/roles";
+import { seerModes } from "../content/roles";
 import { announcement, groupName } from "../laptop/announce";
 import { Brand, Eyebrow, RoleIcon, Dialog } from "./common";
 import { ReadAloud } from "./Cues";
 import { SeatCircle, seatsMatter } from "./SeatCircle";
+import { NightLoad, RolePicker } from "./RolePicker";
+import { readGroup, removeGroup, saveGroup } from "../storage/prefs";
 export function SetupWizard({
   initial,
+  initialStep = 0,
   onStart,
   onCancel,
 }: {
   initial?: Config;
+  /** „Gleiche Namen, Rollen anpassen“ springt direkt zu den Rollen. */
+  initialStep?: number;
   onStart: (c: Config) => void;
   onCancel: () => void;
 }) {
   const [c, setC] = useState<Config>(() =>
     initial ? structuredClone(initial) : laptopConfig(),
   );
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialStep);
   const [custom, setCustom] = useState(!!initial);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [step]);
   const [bulk, setBulk] = useState(false);
   const [bulkText, setBulkText] = useState("");
-  const [suggest, setSuggest] = useState(false);
+  const [group, setGroup] = useState(readGroup);
+  const [saved, setSaved] = useState(false);
   // Der Haken am Sitzkreis gilt nur für genau diese Reihenfolge.
   const [seated, setSeated] = useState(false);
   const patch = (p: Partial<Config>) => {
     if (step >= 2) setCustom(true);
     if (p.names) setSeated(false);
+    setSaved(false);
     setC({ ...c, ...p });
   };
   const rules = houseRules(c);
@@ -61,15 +67,6 @@ export function SetupWizard({
   const seerRule = ["seer", "actor"].some((r) =>
     c.specialRoles.includes(r as SpecialRole),
   );
-  const toggle = (role: SpecialRole) => {
-    const on = c.specialRoles.includes(role);
-    patch({
-      specialRoles: on
-        ? c.specialRoles.filter((r) => r !== role)
-        : [...c.specialRoles, role],
-      lockedRoles: rules.locked.filter((r) => r !== role),
-    });
-  };
   const validation = validateSetup(c);
   const count = (n: number) => {
     if (n < 5 || n > 18) return;
@@ -90,6 +87,41 @@ export function SetupWizard({
     "Hausregeln",
     "Bereit machen",
   ];
+  const problems = validation.errors.filter((e) => !e.includes("Name"));
+  const warnings = validation.warnings.map((w) => (
+    <p key={w} className="notice">
+      <Info size={17} />
+      {w}
+    </p>
+  ));
+  const messages = (
+    <>
+      {problems.map((e) => (
+        <p key={e} className="error">
+          {e}
+        </p>
+      ))}
+      {plan.suggestion !== null && (
+        <button
+          className="secondary"
+          onClick={() => patch({ omitCount: plan.suggestion! })}
+        >
+          „Zufällig weglassen“ auf {plan.suggestion} stellen
+        </button>
+      )}
+      {step === 2 && warnings.length > 0 ? (
+        // In der Leiste nur die Anzahl, damit Platz für die Rollen bleibt.
+        <details>
+          <summary>
+            {warnings.length} {warnings.length === 1 ? "Hinweis" : "Hinweise"}
+          </summary>
+          {warnings}
+        </details>
+      ) : (
+        warnings
+      )}
+    </>
+  );
   function next() {
     if (step === 1 && nameErrors.length) return;
     setStep(step + 1);
@@ -139,6 +171,36 @@ export function SetupWizard({
             ][step]
           }
         </p>
+        {step === 0 && group && (
+          <section className="panel group-panel">
+            <div>
+              <h2>Eure gespeicherte Gruppe</h2>
+              <p>{group.names.join(", ")}</p>
+            </div>
+            <div className="button-row">
+              <button
+                className="primary"
+                onClick={() => {
+                  setCustom(true);
+                  setSeated(false);
+                  setC({ ...group, moderatorPin: c.moderatorPin });
+                  setStep(1);
+                }}
+              >
+                Gruppe laden
+              </button>
+              <button
+                className="text-button"
+                onClick={() => {
+                  removeGroup();
+                  setGroup(null);
+                }}
+              >
+                Löschen
+              </button>
+            </div>
+          </section>
+        )}
         {step === 0 && (
           <div className="setup-columns">
             <section className="panel">
@@ -279,143 +341,7 @@ export function SetupWizard({
             />
           </details>
         )}
-        {step === 2 && (
-          <>
-            <section className="panel wolf-config">
-              <div>
-                <div className="inline">
-                  <RoleIcon role="werewolf" />
-                  <h2>Das Rudel</h2>
-                </div>
-                <p>
-                  So viele Wölfe sind es genau. Sonderwölfe und Wolfsjunge
-                  ersetzen normale Wölfe.
-                </p>
-              </div>
-              <div className="counter small-counter">
-                <button
-                  aria-label="Weniger Wölfe"
-                  disabled={c.wolfCount <= 1}
-                  onClick={() => patch({ wolfCount: c.wolfCount - 1 })}
-                >
-                  <Minus size={18} />
-                </button>
-                <strong>{c.wolfCount}</strong>
-                <button
-                  aria-label="Mehr Wölfe"
-                  disabled={c.wolfCount >= Math.floor((c.names.length - 1) / 2)}
-                  onClick={() => patch({ wolfCount: c.wolfCount + 1 })}
-                >
-                  <Plus size={18} />
-                </button>
-              </div>
-              {c.names.length >= 11 && (
-                <button className="secondary" onClick={() => setSuggest(true)}>
-                  3 Wölfe vorschlagen
-                </button>
-              )}
-            </section>
-            <section className="panel wolf-config">
-              <div>
-                <div className="inline">
-                  <Shuffle size={20} />
-                  <h2>Zufällig weglassen</h2>
-                </div>
-                <p aria-live="polite">
-                  {plan.valid
-                    ? `${plan.playing} von ${plan.groups} Rollen spielen mit.`
-                    : `Höchstens ${plan.max} Rollen können wegfallen.`}{" "}
-                  {rules.omit > 0 &&
-                    "Mit der Stecknadel bleibt eine Rolle immer dabei."}
-                </p>
-              </div>
-              <div className="counter small-counter">
-                <button
-                  aria-label="Weniger Rollen weglassen"
-                  disabled={rules.omit <= 0}
-                  onClick={() => patch({ omitCount: rules.omit - 1 })}
-                >
-                  <Minus size={18} />
-                </button>
-                <strong>{rules.omit}</strong>
-                <button
-                  aria-label="Mehr Rollen weglassen"
-                  disabled={rules.omit >= plan.max}
-                  onClick={() => patch({ omitCount: rules.omit + 1 })}
-                >
-                  <Plus size={18} />
-                </button>
-              </div>
-            </section>
-            <div className="role-grid">
-              {specials.map((role) => {
-                const info = roleInfo[role];
-                const selected = c.specialRoles.includes(role);
-                const pinned = rules.locked.includes(role);
-                return (
-                  <div
-                    key={role}
-                    className={`role-option ${selected ? "selected" : ""}`}
-                  >
-                    <button
-                      className="role-toggle"
-                      aria-pressed={selected}
-                      onClick={() => toggle(role)}
-                    >
-                      <span className="role-top">
-                        <span className="role-icon">
-                          <RoleIcon role={role} />
-                        </span>
-                        <span className="check-box">
-                          {selected && <Check size={14} />}
-                        </span>
-                      </span>
-                      <h3>{info.name}</h3>
-                      <span className="role-team">
-                        {info.team} · {timing(role, c)}
-                      </span>
-                      <p>{roleCard(role, c).description}</p>
-                    </button>
-                    {selected && role === "wolfCub" && (
-                      <div
-                        className="segmented"
-                        role="group"
-                        aria-label="Anzahl Wolfsjunge"
-                      >
-                        {[1, 2].map((n) => (
-                          <button
-                            key={n}
-                            aria-pressed={rules.cubs === n}
-                            onClick={() => patch({ wolfCubCount: n })}
-                          >
-                            {n === 1 ? "Ein Junges" : "Zwei Junge"}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {selected && (rules.omit > 0 || pinned) && (
-                      <button
-                        className="pin"
-                        aria-pressed={pinned}
-                        aria-label={`${info.name} immer dabei`}
-                        onClick={() =>
-                          patch({
-                            lockedRoles: pinned
-                              ? rules.locked.filter((r) => r !== role)
-                              : [...rules.locked, role],
-                          })
-                        }
-                      >
-                        <Pin size={15} />
-                        Immer dabei
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
+        {step === 2 && <RolePicker c={c} patch={patch} />}
         {step === 3 && (
           <div className="setup-columns">
             <section className="panel">
@@ -789,30 +715,36 @@ export function SetupWizard({
             </label>
           </section>
         )}
-        {step >= 2 &&
-          validation.warnings.map((w) => (
-            <p key={w} className="notice">
-              <Info size={17} />
-              {w}
-            </p>
-          ))}
-        {step >= 2 &&
-          validation.errors
-            .filter((e) => !e.includes("Name"))
-            .map((e) => (
-              <p key={e} className="error">
-                {e}
+        {step === 4 && !validation.errors.length && (
+          <section className="panel group-panel">
+            <div>
+              <h2>Gleiche Gruppe beim nächsten Mal?</h2>
+              <p>
+                Merkt sich auf diesem Gerät Namen, Sitzfolge, Rollenauswahl und
+                Regeln. Nie die PIN oder eine gespielte Partie.
               </p>
-            ))}
-        {step >= 2 && plan.suggestion !== null && (
-          <button
-            className="secondary"
-            onClick={() => patch({ omitCount: plan.suggestion! })}
-          >
-            „Zufällig weglassen“ auf {plan.suggestion} stellen
-          </button>
+            </div>
+            <button
+              className="secondary"
+              disabled={saved}
+              onClick={() => {
+                setSaved(saveGroup(c));
+                setGroup(readGroup());
+              }}
+            >
+              {saved ? <Check size={17} /> : <Bookmark size={17} />}
+              {saved ? "Gespeichert" : "Gruppe speichern"}
+            </button>
+          </section>
         )}
-        <footer className="wizard-footer">
+        {step > 2 && messages}
+        <footer className={`wizard-footer ${step === 2 ? "with-status" : ""}`}>
+          {step === 2 && (
+            <div className="wizard-status">
+              <NightLoad c={c} />
+              {messages}
+            </div>
+          )}
           <button
             className="text-button"
             onClick={() => (step ? setStep(step - 1) : onCancel())}
@@ -865,23 +797,6 @@ export function SetupWizard({
             }}
           >
             Namen übernehmen
-          </button>
-        </Dialog>
-      )}
-      {suggest && (
-        <Dialog title="Vorschlag übernehmen?" onClose={() => setSuggest(false)}>
-          <p>
-            Für diese Runde werden 3 Wölfe vorgeschlagen. Das ist eine
-            Empfehlung, keine garantierte Balance.
-          </p>
-          <button
-            className="primary"
-            onClick={() => {
-              patch({ wolfCount: 3 });
-              setSuggest(false);
-            }}
-          >
-            3 Wölfe übernehmen
           </button>
         </Dialog>
       )}

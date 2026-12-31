@@ -16,6 +16,8 @@ import {
   getNightSchedule,
   hasBonusBite,
   isWolf,
+  newlyDead,
+  nightCalls,
   teamOf,
   voters,
 } from "./rules";
@@ -94,6 +96,7 @@ function nextAction(s: GameState, rng: Rng): Action {
         step === "lovers" ||
         step === "sisters" ||
         step === "judge" ||
+        step === "gravedigger" ||
         step === "charmed" ||
         step === "stolen"
       )
@@ -277,6 +280,19 @@ function must(ok: boolean, text: string) {
 /** Gilt nach jedem einzelnen Schritt. */
 function checkStep(s: GameState) {
   if (s.phase === "night") {
+    // Die Anzeige beim Aufbau verspricht genau so viele Aufrufe.
+    const calls = nightCalls(s.config);
+    must(
+      getNightSchedule(s).length ===
+        (s.prelude
+          ? calls.prelude
+          : s.round === 1
+            ? calls.first
+            : s.round % 2
+              ? calls.odd
+              : calls.even),
+      `Nacht ${s.round} hat eine andere Zahl an Aufrufen als angekündigt`,
+    );
     const item = getNightSchedule(s).find((x) => x.step === s.nightStep)!;
     if (!item.phantom && item.actorId)
       must(
@@ -345,6 +361,22 @@ function checkMove(old: GameState, a: Action, s: GameState) {
   must(wolves(old) === wolves(s), "Wolfskarten verändert");
   for (const potion of ["heal", "poison"] as const)
     must(old.potions[potion] || !s.potions[potion], "Trank wieder voll");
+  must(
+    s.buried.every((id) => !s.players.find((p) => p.id === id)!.alive),
+    "Totengräber sieht eine lebende Person",
+  );
+  must(
+    old.buried.every((id) => s.buried.includes(id)),
+    "Totengräber vergisst Verstorbene",
+  );
+  if (a.type === "NIGHT_ACTION" && a.step === "gravedigger") {
+    // Tot oder ausgelassen gibt es nur den Scheinaufruf, dann erfährt er nichts.
+    const awake = alive(old).some((p) => p.role === "gravedigger");
+    must(
+      awake ? !newlyDead(s).length : s.buried.length === old.buried.length,
+      "Totengräber erfährt jemanden doppelt oder nach seinem Tod",
+    );
+  }
   must(!old.theft || old.theft.target === s.theft?.target, "zweiter Diebstahl");
   must(!old.infectUsed || s.infectUsed, "Infektion wieder frei");
   must(

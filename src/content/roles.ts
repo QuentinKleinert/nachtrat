@@ -271,6 +271,15 @@ export const roleInfo: Record<
       "Besuche jede Nacht ein anderes Haus. Dein eigenes steht dann leer.",
     goal: "Du gewinnst mit dem Dorf.",
   },
+  gravedigger: {
+    name: "Totengräber",
+    team: "Dorf",
+    timing: "Jede Nacht · vor der Seherin",
+    icon: "shovel",
+    description:
+      "Jede Nacht erfährst du die Karten der neu Verstorbenen, aber nicht, woran sie gestorben sind.",
+    goal: "Du gewinnst mit dem Dorf.",
+  },
 };
 export const calls: Record<NightStep, string> = {
   thief:
@@ -313,6 +322,8 @@ export const calls: Record<NightStep, string> = {
     "Der Dieb schließt die Augen. Wen ich jetzt antippe, der öffnet kurz die Augen.",
   guest:
     "Der Nachtgast erwacht und sucht sich ein Haus für diese Nacht. Danach schließt er wieder die Augen.",
+  gravedigger:
+    "Der Totengräber erwacht und sieht die Karten der Verstorbenen. Danach schließt er wieder die Augen.",
 };
 export const nightNames: Record<NightStep, string> = {
   thief: "Der Dieb",
@@ -336,6 +347,7 @@ export const nightNames: Record<NightStep, string> = {
   charmed: "Die Verzauberten",
   stolen: "Die bestohlene Person",
   guest: "Der Nachtgast",
+  gravedigger: "Der Totengräber",
 };
 
 export const seerModes: Record<Config["seerMode"], string> = {
@@ -551,6 +563,10 @@ export function roleCard(
       return card(
         `${wake} Stirbst du, darf das Rudel in der nächsten Nacht zwei verschiedene Häuser angreifen. Das geht nur, solange noch ein normaler Werwolf lebt.`,
         pack,
+      );
+    case "gravedigger":
+      return card(
+        `Jede Nacht erfährst du die Karten aller, die seit deinem letzten Aufruf gestorben sind. Woran sie gestorben sind, erfährst du nicht.${c.revealRoleOnDeath ? " In dieser Runde sehen auch alle anderen die Karten der Toten." : ""}`,
       );
     case "guest":
       return card(

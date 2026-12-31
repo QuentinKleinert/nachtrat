@@ -336,7 +336,7 @@ test("Eine verliebte Schwester sieht nur ihre Schwester und kein falsches Siegzi
   await expect(page.locator(".roster")).toBeVisible();
 });
 for (const step of ["whiteWolf", "bigBadWolf"] as const) {
-  test(`Unzulässiges zweites Opfer fehlt in der Auswahl für ${step}`, async ({
+  test(`Unzulässiges zweites Opfer ist in der Auswahl gesperrt für ${step}`, async ({
     page,
   }) => {
     const s = game([step, "cupid"]);
@@ -350,7 +350,7 @@ for (const step of ["whiteWolf", "bigBadWolf"] as const) {
     s.round = 2;
     s.nightStep = step;
     await open(page, s);
-    await expect(button(page, blocked.name)).toHaveCount(0);
+    await expect(button(page, blocked.name)).toBeDisabled();
     await button(page, "Niemanden reißen").click();
     await confirm(page);
     await expect(page.locator(".review-grid")).toBeVisible();
@@ -366,6 +366,8 @@ test("Zusätzlicher Gast setzt Rollen und Hausregeln nicht zurück", async ({
   s.config.discussionSeconds = 0;
   await open(page, go(s, { type: "ABORT", reason: "Test" }));
   await button(page, "Gleiche Namen, Rollen anpassen").click();
+  await button(page, "Zurück").click();
+  await button(page, "Zurück").click();
   await button(page, "Mehr Spieler").click();
   await button(page, "Weiter").click();
   await page.getByLabel("Name Spieler 9").fill("Ida");
@@ -447,7 +449,7 @@ test("Flötenspieler mit einem Ziel, keine vorzeitige Gruppenansage", async ({
   s.charmed = rest.map((p) => p.id);
   await open(page, s);
   await expect(page.locator(".cue-text")).not.toContainText("zwei");
-  await expect(page.locator(".pick-option")).toHaveCount(1);
+  await expect(page.locator(".pick-option:enabled")).toHaveCount(1);
   await button(page, left.name).click();
   await confirm(page);
   await expect(page.locator(".signal-panel .actor-chips span")).toHaveCount(
@@ -573,7 +575,8 @@ test("18 Plätze bei geringer Höhe, kein Ziel und kein Knopf unter der Fußleis
       );
     expect(missing).toEqual([]);
   };
-  await expect(page.locator(".pick-option")).toHaveCount(
+  await expect(page.locator(".pick-option")).toHaveCount(19);
+  await expect(page.locator(".pick-option:enabled")).toHaveCount(
     19 - s.config.wolfCount,
   );
   await assertTargets();
@@ -732,7 +735,7 @@ test("Das Rudel darf den Partner eines verliebten Wolfs wählen, der einzige Wol
   second.alive = false;
   second.deathRecord = { causes: ["day_vote"], phaseId: "1-day" };
   await open(page, s);
-  await expect(button(page, lover.name)).toHaveCount(0);
+  await expect(button(page, lover.name)).toBeDisabled();
   await expect(page.locator(".night-task")).toContainText(
     "steht nicht zur Wahl",
   );
@@ -750,3 +753,135 @@ test("Keine Platznummern und keine Vorlesestimme mehr", async ({ page }) => {
   await button(page, "Moderator-Menü").click();
   await expect(page.getByRole("dialog")).not.toContainText(/vorlesen|Stimme/i);
 });
+
+/** Wahl mit Liebespaar und Rabenbonus, wie im Praxistest gemessen. */
+function election(n: number, long = false) {
+  const s = game(["cupid", "raven"], n);
+  s.phase = "dayVote";
+  const [a, b, c] = s.players.filter((p) => p.role === "villager");
+  s.lovers = [a.id, b.id];
+  s.ravenMark = c.id;
+  s.vote = {
+    kind: "day",
+    runoff: false,
+    candidates: s.players.map((p) => p.id),
+    ballots: {},
+    counts: {},
+    leaders: [],
+    returnPhase: "nightIntro",
+  };
+  if (long)
+    s.players.forEach((p, i) => {
+      p.name = `${p.name} von Waldhausen-Mühl`.slice(0, 22) + (i + 10);
+      s.config.names[i] = p.name;
+    });
+  return s;
+}
+/** Knöpfe, die außerhalb des Bildes liegen oder verdeckt sind. */
+const hidden = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll((els) =>
+    els
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.left + r.width / 2,
+          r.top + r.height / 2,
+        );
+        return r.top < 0 || r.bottom > innerHeight || !el.contains(hit);
+      })
+      .map((el) => el.getAttribute("aria-label") ?? el.textContent),
+  );
+for (const [n, width, height] of [
+  [12, 1366, 768],
+  [18, 1366, 768],
+  [18, 1280, 680],
+])
+  test(`Wahl mit ${n} Personen bei ${width} × ${height}: alles ohne Scrollen`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, election(n));
+    await expect(page.locator(".tally-main")).toHaveCount(n);
+    const all = ".tally-main,.tally-minus,.confirm-step,.segmented button";
+    expect(await hidden(page, all)).toEqual([]);
+    const minus = await page.locator(".tally-minus").first().boundingBox();
+    expect([minus!.width, minus!.height]).toEqual([44, 44]);
+    // Nach dem Zählen bleibt alles an seinem Platz.
+    await page.locator(".tally-main").last().click();
+    await expect(page.locator(".tally-main strong").last()).toHaveText("1");
+    expect(await hidden(page, all)).toEqual([]);
+    await page.locator(".tally-minus").last().click();
+    await expect(page.locator(".tally-main strong").last()).toHaveText("0");
+  });
+
+test("Hexe mit 18 Personen bei 1280 × 680: Heilung, Karte und Tränke ohne Scrollen", async ({
+  page,
+}) => {
+  const s = game(["witch"], 18);
+  s.phase = "night";
+  s.nightStep = "witch";
+  s.nightDraft.wolfTarget = s.players.find((p) => p.role === "villager")!.id;
+  await page.setViewportSize({ width: 1280, height: 680 });
+  await open(page, s);
+  await expect(page.locator(".pick-option")).toHaveCount(19);
+  expect(
+    await hidden(
+      page,
+      ".night-task .pick-option,.night-task .secondary,.night-task input,.confirm-step",
+    ),
+  ).toEqual([]);
+  // Heilung und Opferkarte stehen nebeneinander.
+  const row = page.locator(".heal-row > *");
+  const [card, heal] = [
+    await row.first().boundingBox(),
+    await row.last().boundingBox(),
+  ];
+  expect(heal!.x).toBeGreaterThan(card!.x + card!.width - 1);
+});
+
+// 1093 × 614 entspricht einem Laptop mit 1366 × 768 bei 125 % Zoom.
+for (const [width, height] of [
+  [1093, 614],
+  [390, 844],
+])
+  test(`24 Zeichen bei ${width} × ${height}: Aktion immer im Bild, jede Zeile erreichbar`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const s = election(18, true);
+    const witch = structuredClone(s);
+    witch.config.specialRoles.push("witch");
+    witch.players.find((p) => p.role === "villager")!.role = "witch";
+    witch.phase = "night";
+    witch.vote = null;
+    witch.nightStep = "witch";
+    witch.nightDraft.wolfTarget = s.ravenMark;
+    for (const [state, selector] of [
+      [s, ".tally-main,.tally-minus,.confirm-step"],
+      [
+        witch,
+        ".night-task .pick-option,.night-task .secondary,.night-task input,.confirm-step",
+      ],
+    ] as const) {
+      await open(page, state);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      expect(await hidden(page, ".confirm-step")).toEqual([]);
+      // Jede Fläche einzeln ins Bild holen: Nichts bleibt hinter der Leiste.
+      const covered = await page.locator(selector).evaluateAll((els) =>
+        els
+          .filter((el) => {
+            el.scrollIntoView({ block: "center" });
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              r.left + r.width / 2,
+              r.top + r.height / 2,
+            );
+            return !el.contains(hit);
+          })
+          .map((el) => el.getAttribute("aria-label") ?? el.textContent),
+      );
+      expect(covered).toEqual([]);
+    }
+  });

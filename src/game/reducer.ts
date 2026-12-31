@@ -109,6 +109,7 @@ export function createGame(
     lastHost: null,
     revenge: [],
     hintRole: deal.hintRole,
+    buried: [],
     luck: deal.luck,
     news: null,
     eventLog: [{ text: "Die Karten wurden verdeckt gemischt.", round: 0 }],
@@ -424,6 +425,9 @@ export function reduceCommand(state: GameState, c: Command): GameState {
             if (!c.target && getLegalTargets(s, "guest").length)
               throw Error("Der Nachtgast muss jede Nacht jemanden besuchen.");
             s.nightDraft.visitTarget = c.target ?? null;
+            break;
+          case "gravedigger":
+            s.buried = s.players.filter((p) => !p.alive).map((p) => p.id);
             break;
           case "stolen":
           case "judge":
