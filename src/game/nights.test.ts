@@ -213,6 +213,13 @@ describe("Wolfsjunges", () => {
     const fixed = act(s, { type: "CORRECT", target: CUB, reason: "geht heim" });
     expect(dead(fixed)).toEqual([CUB]);
     expect(fixed.revenge).toEqual([]);
+    // Ein abgewehrter Angriff auf das Junge zählt ebenfalls nicht.
+    const guarded = dawn(
+      den(["whiteWolf", "bodyguard"]),
+      { whiteTarget: CUB, guardTarget: CUB },
+      2,
+    );
+    expect([dead(guarded), guarded.revenge]).toEqual([[], []]);
   });
   it("W01 – Neuladen und Doppelklick wiederholen den Angriff nicht", () => {
     const s = den();

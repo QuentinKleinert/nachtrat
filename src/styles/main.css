@@ -843,7 +843,11 @@ input[type="checkbox"] {
   font-size: 19px;
 }
 .start-list li svg {
+  flex-shrink: 0;
   color: var(--gold);
+}
+.start-list li b {
+  white-space: nowrap;
 }
 .public-start {
   margin: 0 auto 18px;

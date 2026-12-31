@@ -57,6 +57,10 @@ export function SetupWizard({
   const rules = houseRules(c);
   const plan = poolPlan(c);
   const askSeats = seatsMatter(c);
+  /** Auch der Gaukler kann die Karte der Seherin bekommen. */
+  const seerRule = ["seer", "actor"].some((r) =>
+    c.specialRoles.includes(r as SpecialRole),
+  );
   const toggle = (role: SpecialRole) => {
     const on = c.specialRoles.includes(role);
     patch({
@@ -415,59 +419,71 @@ export function SetupWizard({
         {step === 3 && (
           <div className="setup-columns">
             <section className="panel">
-              <h2>Wissen & Schicksal</h2>
-              <label>
-                Was erfährt die Seherin?
-                <select
-                  value={c.seerMode}
-                  onChange={(e) =>
-                    patch({ seerMode: e.target.value as Config["seerMode"] })
-                  }
-                >
-                  <option value="exact">Die genaue aktuelle Rolle</option>
-                  <option value="alignment">Gut oder böse</option>
-                  <option value="binary">Werwolf / kein Werwolf</option>
-                </select>
-              </label>
-              <p className="small muted">
-                {c.seerMode === "exact"
-                  ? "Sie sieht zum Beispiel „Hexe“ oder „Werwolf“."
-                  : c.seerMode === "alignment"
-                    ? "Böse sind alle Wölfe und die Einzelgänger Jester und Flötenspieler. Alle anderen sind gut, auch der Engel."
-                    : "Nur Wölfe werden erkannt. Der Jester ist für sie „kein Werwolf“."}
-              </p>
-              <label>
-                Das Liebespaar
-                <select
-                  value={c.cupidMode}
-                  onChange={(e) =>
-                    patch({ cupidMode: e.target.value as Config["cupidMode"] })
-                  }
-                >
-                  <option value="mixed">
-                    Gemischtes Paar bildet ein eigenes Team
-                  </option>
-                  <option value="linked">
-                    Nur verbunden – bisherige Siegziele behalten
-                  </option>
-                </select>
-              </label>
-              <p className="small muted">
-                {c.cupidMode === "mixed"
-                  ? "Unterschiedliche Grundteams gewinnen als Paar ausschließlich, wenn beide als Einzige leben. Auch ein Jester hat dann nur das Paarziel."
-                  : "Ein Wolf und ein Dorfpartner können keinen gemeinsamen normalen Teamsieg erreichen. Bleiben nur die beiden übrig, endet die Partie unentschieden."}
-              </p>
-              <label className="toggle-row">
-                <span>
-                  Amor darf sich selbst verlieben
-                  <small>Offizielle Regel: erlaubt.</small>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={c.cupidSelf}
-                  onChange={(e) => patch({ cupidSelf: e.target.checked })}
-                />
-              </label>
+              <h2>Sieg & Wissen</h2>
+              {seerRule && (
+                <>
+                  <label>
+                    Was erfährt die Seherin?
+                    <select
+                      value={c.seerMode}
+                      onChange={(e) =>
+                        patch({
+                          seerMode: e.target.value as Config["seerMode"],
+                        })
+                      }
+                    >
+                      <option value="exact">Die genaue aktuelle Rolle</option>
+                      <option value="alignment">Gut oder böse</option>
+                      <option value="binary">Werwolf / kein Werwolf</option>
+                    </select>
+                  </label>
+                  <p className="small muted">
+                    {c.seerMode === "exact"
+                      ? "Sie sieht zum Beispiel „Hexe“ oder „Werwolf“."
+                      : c.seerMode === "alignment"
+                        ? "Böse sind alle Wölfe und die Einzelgänger Jester und Flötenspieler. Alle anderen sind gut, auch der Engel."
+                        : "Nur Wölfe werden erkannt. Der Jester ist für sie „kein Werwolf“."}
+                  </p>
+                </>
+              )}
+              {c.specialRoles.includes("cupid") && (
+                <>
+                  <label>
+                    Das Liebespaar
+                    <select
+                      value={c.cupidMode}
+                      onChange={(e) =>
+                        patch({
+                          cupidMode: e.target.value as Config["cupidMode"],
+                        })
+                      }
+                    >
+                      <option value="mixed">
+                        Gemischtes Paar bildet ein eigenes Team
+                      </option>
+                      <option value="linked">
+                        Nur verbunden – bisherige Siegziele behalten
+                      </option>
+                    </select>
+                  </label>
+                  <p className="small muted">
+                    {c.cupidMode === "mixed"
+                      ? "Unterschiedliche Grundteams gewinnen als Paar ausschließlich, wenn beide als Einzige leben. Auch ein Jester hat dann nur das Paarziel."
+                      : "Ein Wolf und ein Dorfpartner können keinen gemeinsamen normalen Teamsieg erreichen. Bleiben nur die beiden übrig, endet die Partie unentschieden."}
+                  </p>
+                  <label className="toggle-row">
+                    <span>
+                      Amor darf sich selbst verlieben
+                      <small>Offizielle Regel: erlaubt.</small>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={c.cupidSelf}
+                      onChange={(e) => patch({ cupidSelf: e.target.checked })}
+                    />
+                  </label>
+                </>
+              )}
               <label>
                 Wann gewinnen die Wölfe?
                 <select
@@ -489,71 +505,6 @@ export function SetupWizard({
                   ? "Auch bei Gleichzahl wird weitergespielt, bis kein Dorfmitglied mehr lebt."
                   : "Die Wölfe gewinnen früher, wenn sie mindestens so viele Stimmen haben wie der Rest und weder der Bürgermeister noch eine Rolle wie Hexe, Jäger oder Ritter das noch drehen kann."}
               </p>
-              {c.specialRoles.includes("thief") && (
-                <>
-                  <label>
-                    Was macht der Dieb?
-                    <select
-                      value={rules.thief}
-                      onChange={(e) =>
-                        patch({
-                          thiefMode: e.target.value as Config["thiefMode"],
-                        })
-                      }
-                    >
-                      <option value="steal">Er bestiehlt eine Person</option>
-                      <option value="reserve">
-                        Er wählt aus zwei Reservekarten
-                      </option>
-                    </select>
-                  </label>
-                  <p className="small muted">
-                    {rules.thief === "steal"
-                      ? "Er übernimmt die Rolle der Person, sie wird Dorfbewohner. Alle ausgewählten Rollen sind verteilt."
-                      : "Zwei Karten bleiben übrig. Dort kann auch eine ausgewählte Rolle liegen, die dann niemand hat."}
-                  </p>
-                </>
-              )}
-              {c.specialRoles.includes("piper") && (
-                <>
-                  <label>
-                    Wie verzaubert der Flötenspieler?
-                    <select
-                      value={rules.piper}
-                      onChange={(e) =>
-                        patch({
-                          piperMode: e.target.value as Config["piperMode"],
-                        })
-                      }
-                    >
-                      <option value="silent">
-                        Still: eine Person, niemand erfährt es
-                      </option>
-                      <option value="classic">
-                        Klassisch: zwei Personen, sie erkennen sich
-                      </option>
-                    </select>
-                  </label>
-                </>
-              )}
-              {c.specialRoles.includes("knight") && (
-                <label>
-                  Wen trifft die rostige Klinge?
-                  <select
-                    value={rules.knight}
-                    onChange={(e) =>
-                      patch({
-                        knightMode: e.target.value as Config["knightMode"],
-                      })
-                    }
-                  >
-                    <option value="seat">
-                      Den nächsten Wolf im Uhrzeigersinn
-                    </option>
-                    <option value="random">Einen ausgelosten Wolf</option>
-                  </select>
-                </label>
-              )}
             </section>
             <section className="panel">
               <h2>Der Dorfrat</h2>
@@ -647,6 +598,71 @@ export function SetupWizard({
                   ))}
                 </select>
               </label>
+              {c.specialRoles.includes("thief") && (
+                <>
+                  <label>
+                    Was macht der Dieb?
+                    <select
+                      value={rules.thief}
+                      onChange={(e) =>
+                        patch({
+                          thiefMode: e.target.value as Config["thiefMode"],
+                        })
+                      }
+                    >
+                      <option value="steal">Er bestiehlt eine Person</option>
+                      <option value="reserve">
+                        Er wählt aus zwei Reservekarten
+                      </option>
+                    </select>
+                  </label>
+                  <p className="small muted">
+                    {rules.thief === "steal"
+                      ? "Er übernimmt die Rolle der Person, sie wird Dorfbewohner. Alle ausgewählten Rollen sind verteilt."
+                      : "Zwei Karten bleiben übrig. Dort kann auch eine ausgewählte Rolle liegen, die dann niemand hat."}
+                  </p>
+                </>
+              )}
+              {c.specialRoles.includes("piper") && (
+                <>
+                  <label>
+                    Wie verzaubert der Flötenspieler?
+                    <select
+                      value={rules.piper}
+                      onChange={(e) =>
+                        patch({
+                          piperMode: e.target.value as Config["piperMode"],
+                        })
+                      }
+                    >
+                      <option value="silent">
+                        Still: eine Person, niemand erfährt es
+                      </option>
+                      <option value="classic">
+                        Klassisch: zwei Personen, sie erkennen sich
+                      </option>
+                    </select>
+                  </label>
+                </>
+              )}
+              {c.specialRoles.includes("knight") && (
+                <label>
+                  Wen trifft die rostige Klinge?
+                  <select
+                    value={rules.knight}
+                    onChange={(e) =>
+                      patch({
+                        knightMode: e.target.value as Config["knightMode"],
+                      })
+                    }
+                  >
+                    <option value="seat">
+                      Den nächsten Wolf im Uhrzeigersinn
+                    </option>
+                    <option value="random">Einen ausgelosten Wolf</option>
+                  </select>
+                </label>
+              )}
             </section>
           </div>
         )}

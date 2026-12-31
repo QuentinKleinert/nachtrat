@@ -1,17 +1,57 @@
 # Nachtrat – Prüfbericht
 
+## Rollenpool, Dieb, Flötenspieler, Wolfsjunges und Nachtgast
+
+Stand: 31. Dezember 2026, Branch `rollenpool-und-nachtgast`, ausgehend von `b0f7afd`. Mac, Node 24.10.0. Nur Laptop-Version. **Noch nicht veröffentlicht.** Alle Prüfungen liefen lokal mit fiktiven Namen, ohne Produktionsdaten.
+
+| Prüfung                                              | Ergebnis                                                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm ci`, `npm --prefix online ci` in frischer Kopie | bestanden                                                                                     |
+| Typecheck und Lint, Laptop und Online                | bestanden                                                                                     |
+| `npm test`                                           | 204 bestanden, 0 übersprungen                                                                 |
+| `npm --prefix online test`                           | 41 bestanden, 0 übersprungen                                                                  |
+| Produktionsbuild, Laptop und Online                  | bestanden                                                                                     |
+| Zufallspartien                                       | 5.000 am Stück mit den Startwerten 300001 bis 305000, vorher 6.000 weitere, ohne Regelverstoß |
+| Browser Laptop, gegen den fertigen Build             | 70 bestanden, 0 übersprungen (Chrome Headless Shell)                                          |
+| Browser Online, lokaler Testdienst                   | 2 bestanden: moderiert und automatisch bis zum Dorfsieg                                       |
+| WebKit 27.2 (Technik von Safari)                     | Einrichtung, Startliste, alle acht Karten und Diebstahl ohne Fehler                           |
+| `npm audit --omit=dev`                               | 0 bekannte Schwachstellen im ausgelieferten Code, Hinweise nur bei Entwicklungswerkzeugen     |
+
+Die Zufallspartien rechnen jede Nacht ein zweites Mal unabhängig nach (wer schläft wo, was trifft dieses Haus) und prüfen nach jedem Schritt Tote, Tränke, Wolfszahl, Diebstahl und Racheansprüche.
+
+**Wo die Fälle aus dem Auftrag stehen**
+
+| IDs                                                                         | Datei                                                                               |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| A01 bis A08, A10                                                            | `src/game/pool.test.ts`                                                             |
+| A09                                                                         | `src/game/pool.test.ts` und `tests/e2e/briefing.spec.ts` (Fensterwechsel, Neuladen) |
+| A03, A04, A10 in der Oberfläche                                             | `tests/e2e/briefing.spec.ts`                                                        |
+| H01 bis H06, W01 bis W03, F01 bis F03, Beispielnacht mit Gegenprobe         | `src/game/nights.test.ts`                                                           |
+| R01 bis R27                                                                 | `src/game/roles.test.ts`                                                            |
+| P01 bis P04, Wiederaufnahme, Privatsphäre, Import, 18 lange Namen, Tastatur | `tests/e2e/briefing.spec.ts`                                                        |
+| Neun ganze Partien mit zufälligem „Zurück“                                  | `tests/e2e/roles.spec.ts`                                                           |
+| Gleiche Aufrufe bei toter, fehlender und verbrauchter Rolle                 | `src/laptop/moderation.test.ts`                                                     |
+| Ältere Partien und Umwandlung                                               | `src/game/pool.test.ts` („Ältere Partien“)                                          |
+| Online lehnt neue Rollen und Hausregeln ab                                  | `online/tests/laptop-rules.test.ts`                                                 |
+
+**Beim Testen gefunden und behoben:** Wolfsjunges ohne erwachsenen Wolf in alten Einstellungen, überlappende Plätze im Sitzkreis bei 18 langen Namen. Zwei Läufe überschritten bei stark ausgelastetem Rechner nur ihre Zeitgrenze und bestanden bei der Wiederholung.
+
+**Offen:** Die zweite Ausbaustufe (Eröffnungsdiskussion, Totengräber, Pechvogel, Medium, Barde, Pantomime, Aufschneider, Erbe) ist nicht umgesetzt. Echte Safari-Geräte, Tablets und Firefox wurden nicht geprüft. Die Hörprobe am Tisch, ob ein Scheinaufruf auffällt, können nur Menschen machen: Der Text ist gleich, die Pause macht der Moderator.
+
+## Erste Veröffentlichung
+
 Stand: 14. November 2026. Getestet auf dem Mac mit Node 24.10.0 und Google Chrome. Die Testprofile sind isoliert und enthalten ausschließlich fiktive Namen. Es werden keine Teststände im ausgelieferten Produkt mitgeliefert.
 
 ## Automatisierte Prüfungen
 
-| Prüfung | Ergebnis |
-| --- | --- |
-| TypeScript (`npm run typecheck`) | bestanden |
-| ESLint (`npm run lint`) | bestanden |
-| Vitest (`npm test`) | 47 Tests bestanden |
-| Produktionsbuild (`npm run build`) | bestanden; statisches `dist/` |
-| Browser (`npm run test:e2e`) | 10 Tests bestanden |
-| Paketprüfung (`npm audit`) | 0 bekannte Schwachstellen nach Korrektur einer Entwicklungsabhängigkeit |
+| Prüfung                            | Ergebnis                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| TypeScript (`npm run typecheck`)   | bestanden                                                               |
+| ESLint (`npm run lint`)            | bestanden                                                               |
+| Vitest (`npm test`)                | 47 Tests bestanden                                                      |
+| Produktionsbuild (`npm run build`) | bestanden; statisches `dist/`                                           |
+| Browser (`npm run test:e2e`)       | 10 Tests bestanden                                                      |
+| Paketprüfung (`npm audit`)         | 0 bekannte Schwachstellen nach Korrektur einer Entwicklungsabhängigkeit |
 
 Die Engine-Tests decken R01–R16, S01–S12 und T01–T06 des Bauauftrags ab. DOM- und Mehrtab-Aspekte von T04/T06 werden zusätzlich im Browser geprüft. Der Zufallstest verwendet 240 feste Seeds für Kartenanzahl, Wolfzahl, Ausschluss, eindeutige Spezialrollen und kontrollierte Reserven.
 
@@ -55,7 +95,6 @@ Der SHA-256 der zuletzt an Vercel übergebenen 29 Quelldateien steht in `source-
 ## Verbleibende Grenzen
 
 Keine bekannte offene P0-Funktionsstörung nach den ausgeführten Prüfungen. Keine separate Safari-/Firefox- oder physische iPhone-Prüfung; responsive Prüfung erfolgte mit Chrome. Kein Mehrgeräte-Spiel, kein Service Worker und keine automatische Cloud-Sicherung. Lokaler PIN und JSON-Spielstand sind nicht verschlüsselt. Rückgängig umfasst höchstens 160 Schritte; Entwürfe und bereits erfahrene Informationen können nicht zurückgenommen werden. Browser-Sprachausgabe hängt von lokal verfügbaren Stimmen ab. Details zur Sieglogik und zum Wiederherstellen stehen in der README.
-
 
 ## Nachbesserung: alle lebenden Wölfe in der Aktionsüberschrift
 
