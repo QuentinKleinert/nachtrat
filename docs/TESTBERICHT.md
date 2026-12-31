@@ -2,7 +2,7 @@
 
 ## Vorzeitiger Wolfssieg
 
-Stand: 31. Dezember 2026, Commit `a91bfb8`. Nur Laptop-Version. **Noch nicht veröffentlicht.**
+Stand: 31. Dezember 2026, Commit `a91bfb8`. Nur Laptop-Version. **Am 31. Dezember 2026 auf nachtrat.vercel.app veröffentlicht.** Seite, JavaScript und CSS waren live identisch mit dem geprüften Paket, danach bestanden 93 von 93 Browsertests gegen die echte Seite, dazu der gemeldete Fall als eigener Test.
 
 **Gemeldet:** Mit „Sobald das Dorf sie nicht mehr aufhalten kann“ ging eine Partie mit nur noch einer Seherin und einem Wolf weiter. **Ursache:** Ein Bürgermeister aus dem Dorf hielt die Partie immer offen, auch wenn als Nächstes die Nacht kam und er seinen Stichentscheid nicht mehr nutzen konnte. Rabe, Ritter, Flötenspieler und ein Gaukler ohne Jägerkarte verzögerten das Ende bei 1 gegen 1 ebenfalls. Zu früh endete keine Partie.
 

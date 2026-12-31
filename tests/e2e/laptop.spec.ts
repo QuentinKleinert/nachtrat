@@ -885,3 +885,51 @@ for (const [width, height] of [
       expect(covered).toEqual([]);
     }
   });
+
+test("Seherin als Bürgermeisterin gegen den letzten Wolf: Nacht beendet, Tag entscheidet sie", async ({
+  page,
+}) => {
+  const start = () => {
+    const s = game(["seer"], 6);
+    s.config.wolfWin = "early";
+    const seer = s.players.find((p) => p.role === "seer")!;
+    const wolf = s.players.find((p) => p.role === "werewolf")!;
+    const third = s.players.find((p) => p.role === "villager")!;
+    for (const p of s.players)
+      if (![seer, wolf, third].includes(p)) {
+        p.alive = false;
+        p.deathRecord = { causes: ["day_vote"], phaseId: "1-day" };
+      }
+    s.mayorId = seer.id;
+    s.round = 2;
+    return { s, seer, wolf, third };
+  };
+  // Das Dorf wählt die dritte Person ab. Danach käme die Nacht: Schluss.
+  const night = start();
+  night.s.phase = "dayDiscussion";
+  await open(page, night.s);
+  await button(page, "Zur Abstimmung").click();
+  await button(page, `Stimme für ${night.third.name} zählen`).click();
+  await confirm(page);
+  await confirm(page);
+  await expect(page.locator(".result-main")).toBeVisible();
+  expect((await stored(page)).result?.kind).toBe("wolves");
+  // Stirbt sie dagegen nachts, darf die Bürgermeisterin den Wolf noch abwählen.
+  const day = start();
+  day.s.nightDraft.wolfTarget = day.third.id;
+  await open(page, day.s);
+  await confirm(page);
+  await confirm(page);
+  await button(page, "Zur Abstimmung").click();
+  await button(page, `Stimme für ${day.wolf.name} zählen`).click();
+  await button(page, `Stimme für ${day.seer.name} zählen`).click();
+  await confirm(page);
+  await page
+    .locator(".pick")
+    .getByRole("button", { name: day.wolf.name, exact: true })
+    .click();
+  await confirm(page);
+  await confirm(page);
+  await expect(page.locator(".result-main")).toBeVisible();
+  expect((await stored(page)).result?.kind).toBe("village");
+});
