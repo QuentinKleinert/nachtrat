@@ -1,8 +1,27 @@
 # Nachtrat – Prüfbericht
 
+## Vorzeitiger Wolfssieg
+
+Stand: 31. Dezember 2026, Commit `a91bfb8`. Nur Laptop-Version. **Noch nicht veröffentlicht.**
+
+**Gemeldet:** Mit „Sobald das Dorf sie nicht mehr aufhalten kann“ ging eine Partie mit nur noch einer Seherin und einem Wolf weiter. **Ursache:** Ein Bürgermeister aus dem Dorf hielt die Partie immer offen, auch wenn als Nächstes die Nacht kam und er seinen Stichentscheid nicht mehr nutzen konnte. Rabe, Ritter, Flötenspieler und ein Gaukler ohne Jägerkarte verzögerten das Ende bei 1 gegen 1 ebenfalls. Zu früh endete keine Partie.
+
+**Gegenrechnung** (`tests/endgame.ts`): spielt ein Endspiel über die echten Befehle mit allen erlaubten Zügen durch. Die anderen dürfen dabei erst ziehen, wenn sie die Wahl der Wölfe kennen. Nur wenn auch das nichts hilft, gelten die Wölfe als sicher.
+
+| Prüfung                                              | Ergebnis                                         |
+| ---------------------------------------------------- | ------------------------------------------------ |
+| Eine Person gegen einen oder zwei Wölfe, alle Rollen | endet genau dann, wenn nichts mehr zu machen ist |
+| Zwei Übrige, alle Paarungen, Ämter und Phasen        | kein verfrühter Sieg                             |
+| Drei gegen drei, 95 zufällige beendete Stände        | kein verfrühter Sieg                             |
+| Zufallspartien mit eingebauter Gegenrechnung         | 6.000 ohne Regelverstoß                          |
+| `npm test`, `npm --prefix online test`               | 223 und 41 bestanden                             |
+| Browser Laptop, gegen den fertigen Build             | 93 bestanden                                     |
+
+**Festgelegt:** Steht nur noch der Jester gegen den letzten Wolf, gewinnen die Wölfe. Mit dem Weißen Werwolf und mit Raben, Ritter, Flötenspieler oder Gaukler in einer Gruppe von mehreren wird weiter ausgespielt, auch wenn das Ende rechnerisch schon feststeht.
+
 ## Totengräber, kurze Nächte und kompakte Ansichten
 
-Stand: 31. Dezember 2026, Commit `316b592`, ausgehend von `ae042c1`. Mac, Node 24.10.0. Nur Laptop-Version. **Noch nicht veröffentlicht.** Alle Prüfungen liefen lokal mit fiktiven Namen.
+Stand: 31. Dezember 2026, Commit `316b592`, ausgehend von `ae042c1`. Mac, Node 24.10.0. Nur Laptop-Version. **Am 31. Dezember 2026 auf nachtrat.vercel.app veröffentlicht.** Seite, JavaScript und CSS waren live identisch mit dem geprüften Paket, danach bestanden 93 von 93 Browsertests gegen die echte Seite. Die übrigen Prüfungen liefen lokal mit fiktiven Namen.
 
 | Prüfung                                  | Ergebnis                                                                                                                   |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
